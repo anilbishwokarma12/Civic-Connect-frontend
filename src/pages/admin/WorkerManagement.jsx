@@ -196,7 +196,7 @@ export default function WorkerManagement() {
       />
 
       {/* Main */}
-      <div className="flex flex-1 flex-col overflow-hidden">
+      <div className="flex flex-1 flex-col overflow-hidden lg:ml-64">
         {/* Navbar */}
         <Navbar
           title="Worker Management"

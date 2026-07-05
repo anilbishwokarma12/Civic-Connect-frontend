@@ -52,18 +52,12 @@ export default function ComplaintsManagement() {
 
   const dispatch = useDispatch()
 
-  const {
-    list: complaints = [],
-    loading,
-  } = useSelector(
-    (state) => state.complaints
-  )
+  const { list: complaintsRaw, loading = false } = useSelector((state) => state.complaints) || {}
+const complaints = complaintsRaw || []
 
-  const {
-    list: workers = [],
-  } = useSelector(
-    (state) => state.workers
-  )
+
+ const { list: workersRaw } = useSelector((state) => state.workers) || {}
+const workers = workersRaw || []
 
   useEffect(() => {
     dispatch(fetchComplaints({}))
@@ -199,7 +193,7 @@ export default function ComplaintsManagement() {
       />
 
       {/* Main Content */}
-      <div className="flex flex-1 flex-col overflow-hidden">
+     <div className="flex flex-1 flex-col overflow-hidden lg:ml-64">
         {/* Navbar */}
         <Navbar
           title="Complaints Management"
@@ -265,59 +259,59 @@ export default function ComplaintsManagement() {
                 />
               </div>
 
-              {/* Status */}
-              <select
-                value={filters.status}
-                onChange={(e) =>
-                  setFilters({
-                    ...filters,
-                    status: e.target.value,
-                  })
-                }
-                className="rounded-xl border border-gray-300 bg-white px-4 py-2 text-sm outline-none focus:border-blue-500 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
-              >
-                <option value="">
-                  All Status
-                </option>
+             {/* Status */}
+<select
+  value={filters.status}
+  onChange={(e) =>
+    setFilters({
+      ...filters,
+      status: e.target.value,
+    })
+  }
+  className="rounded-xl border border-gray-300 bg-white px-4 py-2 text-sm outline-none focus:border-blue-500 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+>
+  <option value="">
+    All Status
+  </option>
 
-                {Object.values(
-                  COMPLAINT_STATUS
-                ).map((status) => (
-                  <option
-                    key={status}
-                    value={status}
-                  >
-                    {status}
-                  </option>
-                ))}
-              </select>
+  {Object.entries(COMPLAINT_STATUS).map(
+    ([key, status]) => (
+      <option
+        key={key}
+        value={key}
+      >
+        {status.label}
+      </option>
+    )
+  )}
+</select>
 
-              {/* Category */}
-              <select
-                value={filters.category}
-                onChange={(e) =>
-                  setFilters({
-                    ...filters,
-                    category: e.target.value,
-                  })
-                }
-                className="rounded-xl border border-gray-300 bg-white px-4 py-2 text-sm outline-none focus:border-blue-500 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
-              >
-                <option value="">
-                  All Categories
-                </option>
+{/* Category */}
+<select
+  value={filters.category}
+  onChange={(e) =>
+    setFilters({
+      ...filters,
+      category: e.target.value,
+    })
+  }
+  className="rounded-xl border border-gray-300 bg-white px-4 py-2 text-sm outline-none focus:border-blue-500 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+>
+  <option value="">
+    All Categories
+  </option>
 
-                {COMPLAINT_CATEGORIES.map(
-                  (category) => (
-                    <option
-                      key={category}
-                      value={category}
-                    >
-                      {category}
-                    </option>
-                  )
-                )}
-              </select>
+  {COMPLAINT_CATEGORIES.map(
+    (category) => (
+      <option
+        key={category.value}
+        value={category.value}
+      >
+        {category.label}
+      </option>
+    )
+  )}
+</select>
 
               {/* Priority */}
               <select
@@ -405,6 +399,7 @@ export default function ComplaintsManagement() {
                     >
                       <ComplaintCard
                         complaint={complaint}
+                         showActions={true}
                         onApprove={() =>
                           handleApprove(
                             complaint._id
