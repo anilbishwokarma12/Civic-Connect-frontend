@@ -55,13 +55,21 @@ const authSlice = createSlice({
     setRegSuccess: (s) => {
       s.loading = false
       s.registrationSuccess = true
+    },
+    // ADD THESE TWO REDUCERS:
+    resetRegSuccess: (s) => {
+      s.registrationSuccess = false
+    },
+    clearRegistrationSuccess: (s) => {
+      s.registrationSuccess = false
     }
   }
 })
 
 export const {
   startLoading, setUser, setError, clearError,
-  doLogout, updateUser, setRegSuccess
+  doLogout, updateUser, setRegSuccess,
+  resetRegSuccess, clearRegistrationSuccess  // ADD THESE TO EXPORTS
 } = authSlice.actions
 
 export const loginUser = (creds) => async (dispatch) => {
@@ -79,9 +87,11 @@ export const logoutUser = () => (dispatch) => {
   dispatch(doLogout())
 }
 
-export const registerUser = () => async (dispatch) => {
+export const registerUser = (userData) => async (dispatch) => {
   dispatch(startLoading())
   await new Promise(r => setTimeout(r, 800))
+  // You can use userData here if needed
+  console.log('Registration data:', userData)
   dispatch(setRegSuccess())
 }
 

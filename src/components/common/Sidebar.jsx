@@ -6,7 +6,9 @@ import { logoutUser } from '../../store/slices/authSlice'
 import {
   HiHome, HiDocumentPlus, HiClipboardDocumentList, HiUser,
   HiChartBar, HiUsers, HiCpuChip, HiArrowRightOnRectangle,
-  HiShieldCheck, HiXMark, HiWrenchScrewdriver, HiClock
+  HiShieldCheck, HiXMark, HiWrenchScrewdriver, HiClock,
+  HiUserGroup, HiBell, HiUserCircle,
+  HiPaperAirplane,  // ← ADD THIS
 } from 'react-icons/hi2'
 import ThemeToggle from './ThemeToggle'
 
@@ -20,10 +22,13 @@ const NAV_LINKS = {
   admin: [
     { to: '/admin', icon: HiHome, label: 'Dashboard' },
     { to: '/admin/complaints', icon: HiClipboardDocumentList, label: 'Complaints' },
+    { to: '/admin/citizens', icon: HiUserGroup, label: 'Citizens' },
     { to: '/admin/workers', icon: HiUsers, label: 'Workers' },
+    { to: '/admin/assistance', icon: HiPaperAirplane, label: 'Assistance' },  // ← ADD THIS
     { to: '/admin/analytics', icon: HiChartBar, label: 'Analytics' },
     { to: '/admin/ai-monitor', icon: HiCpuChip, label: 'AI Monitor' },
-    { to: '/profile', icon: HiUser, label: 'Profile' }
+    { to: '/admin/notifications', icon: HiBell, label: 'Notifications' },
+    { to: '/profile', icon: HiUserCircle, label: 'Profile' }
   ],
   worker: [
     { to: '/worker', icon: HiHome, label: 'My Tasks' },

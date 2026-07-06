@@ -1,213 +1,542 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback, useMemo } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { motion } from 'framer-motion'
-import { useForm } from 'react-hook-form'
-import { yupResolver } from '@hookform/resolvers/yup'
-import * as yup from 'yup'
+import { motion, AnimatePresence } from 'framer-motion'
 import { useDispatch, useSelector } from 'react-redux'
-import { registerUser, clearError } from '../../store/slices/authSlice'
-import { HiShieldCheck, HiEye, HiEyeSlash, HiUser, HiEnvelope, HiLockClosed, HiPhone, HiCheckCircle } from 'react-icons/hi2'
-import ThemeToggle from '../../components/common/ThemeToggle'
+import { registerUser, clearError, resetRegSuccess, clearRegistrationSuccess } from '../../store/slices/authSlice'
+import {
+  HiShieldCheck, HiEye, HiEyeSlash, HiUser, HiEnvelope,
+  HiLockClosed, HiPhone, HiCheckCircle, HiIdentification,
+  HiCamera, HiXMark, HiArrowRight, HiArrowLeft
+} from 'react-icons/hi2'
 import toast from 'react-hot-toast'
 
-const schema = yup.object({
-  name: yup.string().min(2, 'Min 2 chars').required('Name is required'),
-  email: yup.string().email('Invalid email').required('Email is required'),
-  phone: yup.string().matches(/^\+?[\d\s-]{10,}$/, 'Invalid phone').required('Phone is required'),
-  password: yup.string().min(8, 'Min 8 characters').required('Password is required'),
-  confirmPassword: yup.string().oneOf([yup.ref('password')], 'Passwords must match').required('Confirm password'),
-  role: yup.string().oneOf(['citizen', 'worker']).required('Select a role'),
-  agreeTerms: yup.bool().oneOf([true], 'You must agree to terms')
-})
+const STEPS = [
+  { id: 'account',  label: 'Account',    icon: '👤' },
+  { id: 'identity', label: 'Verify ID',  icon: '🪪' },
+  { id: 'done',     label: 'Done',       icon: '✅' }
+]
+
+// Updated to Nepali ID types
+const ID_TYPES = [
+  { value: 'nagrita',   label: 'Nāgrītā Card' },
+  { value: 'pan',       label: 'PAN Card' },
+  { value: 'passport',  label: 'Passport' },
+  { value: 'voter_id',  label: "Voter's ID" },
+  { value: 'driving',   label: 'Driving License' }
+]
+
+// FIX: Move InputField outside the component to prevent recreation
+const InputField = ({ label, icon: Icon, error, name, ...props }) => (
+  <div>
+    <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-1.5">{label}</label>
+    <div className="relative">
+      <Icon size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+      <input
+        {...props}
+        name={name}
+        className={`w-full pl-9 pr-4 py-3 rounded-xl border text-sm bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-2 transition-all ${
+          error
+            ? 'border-red-400 focus:ring-red-400'
+            : 'border-gray-300 dark:border-gray-700 focus:ring-blue-500'
+        }`}
+      />
+    </div>
+    {error && <p className="text-red-500 text-xs mt-1">{error}</p>}
+  </div>
+)
 
 export default function Register() {
-  const [showPassword, setShowPassword] = useState(false)
-  const [showConfirm, setShowConfirm] = useState(false)
-  const dispatch = useDispatch()
-  const navigate = useNavigate()
-  const { loading, error, registrationSuccess } = useSelector(state => state.auth)
+  const [step, setStep]         = useState(0)
+  const [showPass, setShowPass] = useState(false)
+  const [showConf, setShowConf] = useState(false)
 
-  const { register, handleSubmit, watch, formState: { errors } } = useForm({
-    resolver: yupResolver(schema), defaultValues: { role: 'citizen' }
+  const [form, setForm] = useState({
+    name: '', email: '', phone: '', password: '', confirmPassword: '',
+    role: 'citizen'
   })
 
-  const password = watch('password', '')
+  const [idForm, setIdForm] = useState({
+    idType: '', idNumber: '', idFront: null, idBack: null
+  })
 
-  const getPasswordStrength = (p) => {
-    let score = 0
-    if (p.length >= 8) score++
-    if (/[A-Z]/.test(p)) score++
-    if (/[0-9]/.test(p)) score++
-    if (/[^A-Za-z0-9]/.test(p)) score++
-    return score
-  }
+  const [errors, setErrors] = useState({})
 
-  const strength = getPasswordStrength(password)
-  const strengthLabels = ['', 'Weak', 'Fair', 'Good', 'Strong']
-  const strengthColors = ['', 'bg-red-500', 'bg-orange-500', 'bg-yellow-500', 'bg-green-500']
+  const dispatch  = useDispatch()
+  const navigate  = useNavigate()
+  const { loading, error, registrationSuccess } = useSelector(s => s.auth)
 
   useEffect(() => {
     if (registrationSuccess) {
-      toast.success('Account created! Please check your email to verify.')
-      navigate('/login')
+      setStep(2)
+      setTimeout(() => {
+        dispatch(resetRegSuccess())
+      }, 5000)
     }
-  }, [registrationSuccess, navigate])
+  }, [registrationSuccess, dispatch])
 
   useEffect(() => {
-    if (error) { toast.error(error); dispatch(clearError()) }
+    if (error) { 
+      toast.error(error); 
+      dispatch(clearError()) 
+    }
   }, [error, dispatch])
 
-  const onSubmit = async (data) => {
-    const { confirmPassword, agreeTerms, ...rest } = data
-    await dispatch(registerUser(rest))
-  }
+  useEffect(() => {
+    return () => {
+      dispatch(clearRegistrationSuccess())
+    }
+  }, [dispatch])
+
+  // FIX: Use useCallback to prevent recreation of handlers
+  const setField = useCallback((k, v) => {
+    setForm(prev => ({ ...prev, [k]: v }))
+  }, [])
+
+  const setIdField = useCallback((k, v) => {
+    setIdForm(prev => ({ ...prev, [k]: v }))
+  }, [])
+
+  // FIX: Use useCallback for input handlers
+  const handleInputChange = useCallback((e) => {
+    const { name, value } = e.target
+    setForm(prev => ({ ...prev, [name]: value }))
+  }, [])
+
+  const handleIdInputChange = useCallback((e) => {
+    const { name, value } = e.target
+    setIdForm(prev => ({ ...prev, [name]: value }))
+  }, [])
+
+  // FIX: Memoize password strength calculation
+  const getPassStrength = useCallback((p) => {
+    let s = 0
+    if (p.length >= 8) s++
+    if (/[A-Z]/.test(p)) s++
+    if (/[0-9]/.test(p)) s++
+    if (/[^A-Za-z0-9]/.test(p)) s++
+    return s
+  }, [])
+
+  const passStrength = useMemo(() => getPassStrength(form.password), [form.password, getPassStrength])
+  const passColors = ['', 'bg-red-500', 'bg-orange-500', 'bg-yellow-500', 'bg-green-500']
+  const passLabels = ['', 'Weak', 'Fair', 'Good', 'Strong']
+
+  const validateStep0 = useCallback(() => {
+    const e = {}
+    if (!form.name.trim() || form.name.length < 2) e.name = 'Name must be at least 2 characters'
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) e.email = 'Invalid email address'
+    if (!/^\+?[\d\s\-]{10,15}$/.test(form.phone)) e.phone = 'Invalid phone number'
+    if (form.password.length < 8) e.password = 'Password must be at least 8 characters'
+    if (form.password !== form.confirmPassword) e.confirmPassword = 'Passwords do not match'
+    setErrors(e)
+    return Object.keys(e).length === 0
+  }, [form])
+
+  const handleNext = useCallback(() => {
+    if (step === 0 && !validateStep0()) return
+    if (step === 0) {
+      setStep(1)
+      return
+    }
+    if (step === 1) {
+      if (form.role === 'citizen' && !idForm.idType) {
+        toast.error('Please select an ID type'); return
+      }
+      if (form.role === 'citizen' && !idForm.idNumber.trim()) {
+        toast.error('Please enter your ID number'); return
+      }
+      
+      const registrationData = {
+        ...form,
+        idType: idForm.idType,
+        idNumber: idForm.idNumber,
+        idFront: idForm.idFront,
+        idBack: idForm.idBack
+      }
+      
+      dispatch(registerUser(registrationData))
+    }
+  }, [step, validateStep0, form, idForm, dispatch])
+
+  const handleSkipVerification = useCallback(() => {
+    const registrationData = {
+      ...form,
+      idType: null,
+      idNumber: null,
+      idFront: null,
+      idBack: null
+    }
+    dispatch(registerUser(registrationData))
+  }, [form, dispatch])
+
+  const handleFileUpload = useCallback((side, file) => {
+    if (!file) return
+    if (!file.type.startsWith('image/') && file.type !== 'application/pdf') {
+      toast.error('Only images or PDF allowed'); return
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error('File too large. Max 5MB'); return
+    }
+    setIdField(side, { file, url: URL.createObjectURL(file), name: file.name })
+    toast.success(`${side === 'idFront' ? 'Front' : 'Back'} of ID uploaded!`)
+  }, [setIdField])
+
+  const handleRoleSelect = useCallback((role) => {
+    setField('role', role)
+  }, [setField])
+
+  // FIX: Memoize the role buttons to prevent unnecessary re-renders
+  const roleButtons = useMemo(() => [
+    { value: 'citizen', label: 'Nāgrīk', emoji: '🇳🇵', desc: 'Report civic issues' },
+    { value: 'worker',  label: 'Karmachārī',  emoji: '👷', desc: 'Handle field tasks' }
+  ], [])
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-950 flex items-center justify-center p-4 py-10">
-      <div className="absolute top-4 right-4"><ThemeToggle /></div>
+      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}
+        className="w-full max-w-md">
 
-      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="w-full max-w-md">
-        <div className="text-center mb-8">
-          <Link to="/" className="inline-flex items-center gap-2 mb-4">
-            <div className="w-12 h-12 bg-gradient-to-br from-primary-600 to-civic-teal rounded-2xl flex items-center justify-center">
+        {/* Logo */}
+        <div className="text-center mb-7">
+          <Link to="/">
+            <div className="w-14 h-14 bg-gradient-to-br from-blue-600 to-cyan-500 rounded-2xl flex items-center justify-center mx-auto mb-3 shadow-lg">
               <HiShieldCheck size={28} className="text-white" />
             </div>
           </Link>
-          <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Create Account</h1>
-          <p className="text-gray-500 dark:text-gray-400 mt-2">Join Civic Connect today</p>
+          <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Create Account</h1>
+          <p className="text-gray-500 dark:text-gray-400 text-sm mt-1">Join Civic Connect today</p>
         </div>
 
-        <div className="card p-8">
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-            {/* Role Selection */}
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">I am a</label>
-              <div className="grid grid-cols-2 gap-3">
-                {['citizen', 'worker'].map(r => (
-                  <label key={r} className="relative cursor-pointer">
-                    <input {...register('role')} type="radio" value={r} className="sr-only" />
-                    <div className={`p-3 rounded-xl border-2 text-center transition-all ${
-                      watch('role') === r
-                        ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20'
-                        : 'border-gray-200 dark:border-gray-700 hover:border-gray-300'
-                    }`}>
-                      <span className="text-2xl block mb-1">{r === 'citizen' ? '👤' : '👷'}</span>
-                      <span className="text-sm font-medium text-gray-700 dark:text-gray-300 capitalize">{r}</span>
+        {/* Progress */}
+        <div className="flex items-center gap-1 mb-6">
+          {STEPS.map((s, i) => (
+            <div key={s.id} className="flex items-center flex-1 gap-1">
+              <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold transition-all ${
+                i < step  ? 'bg-green-500 text-white'
+              : i === step ? 'bg-blue-600 text-white scale-110'
+              :               'bg-gray-200 dark:bg-gray-800 text-gray-400'
+              }`}>
+                {i < step ? '✓' : s.icon}
+              </div>
+              <span className={`text-xs hidden sm:block ${i === step ? 'text-blue-600 font-semibold' : 'text-gray-400'}`}>
+                {s.label}
+              </span>
+              {i < STEPS.length - 1 && (
+                <div className={`flex-1 h-1 rounded-full mx-1 ${i < step ? 'bg-green-500' : 'bg-gray-200 dark:bg-gray-800'}`} />
+              )}
+            </div>
+          ))}
+        </div>
+
+        <AnimatePresence mode="wait">
+
+          {/* ── STEP 0: Account Info ── */}
+          {step === 0 && (
+            <motion.div key="s0" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -20 }}
+              className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 p-6 space-y-4">
+
+              <h3 className="font-bold text-gray-900 dark:text-white mb-2">Account Details</h3>
+
+              {/* Role */}
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">I am a</label>
+                <div className="grid grid-cols-2 gap-2">
+                  {roleButtons.map(r => (
+                    <button key={r.value} type="button"
+                      onClick={() => handleRoleSelect(r.value)}
+                      className={`p-3 rounded-xl border-2 text-left transition-all ${
+                        form.role === r.value
+                          ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20'
+                          : 'border-gray-200 dark:border-gray-700 hover:border-gray-300'
+                      }`}>
+                      <span className="text-2xl block">{r.emoji}</span>
+                      <p className="font-bold text-sm text-gray-900 dark:text-white mt-1">{r.label}</p>
+                      <p className="text-xs text-gray-400">{r.desc}</p>
+                      {form.role === r.value && (
+                        <HiCheckCircle size={14} className="text-blue-500 mt-1" />
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <InputField 
+                label="Full Name" 
+                icon={HiUser} 
+                placeholder="John Doe"
+                name="name"
+                value={form.name} 
+                onChange={handleInputChange}
+                error={errors.name} 
+              />
+              
+              <InputField 
+                label="Email" 
+                icon={HiEnvelope} 
+                type="email" 
+                placeholder="you@example.com"
+                name="email"
+                value={form.email} 
+                onChange={handleInputChange}
+                error={errors.email} 
+              />
+              
+              <InputField 
+                label="Phone" 
+                icon={HiPhone} 
+                placeholder="+977 9841234567"
+                name="phone"
+                value={form.phone} 
+                onChange={handleInputChange}
+                error={errors.phone} 
+              />
+
+              {/* Password */}
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-1.5">Password</label>
+                <div className="relative">
+                  <HiLockClosed size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                  <input 
+                    type={showPass ? 'text' : 'password'} 
+                    placeholder="Min 8 characters"
+                    name="password"
+                    value={form.password} 
+                    onChange={handleInputChange}
+                    className={`w-full pl-9 pr-10 py-3 rounded-xl border text-sm bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-2 transition-all ${
+                      errors.password ? 'border-red-400 focus:ring-red-400' : 'border-gray-300 dark:border-gray-700 focus:ring-blue-500'
+                    }`} 
+                  />
+                  <button type="button" onClick={() => setShowPass(!showPass)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400">
+                    {showPass ? <HiEyeSlash size={17} /> : <HiEye size={17} />}
+                  </button>
+                </div>
+                {form.password && (
+                  <div className="mt-2 space-y-1">
+                    <div className="flex gap-1">
+                      {[1,2,3,4].map(i => (
+                        <div key={i} className={`h-1.5 flex-1 rounded-full transition-all ${
+                          i <= passStrength ? passColors[passStrength] : 'bg-gray-200 dark:bg-gray-700'
+                        }`} />
+                      ))}
                     </div>
-                    {watch('role') === r && (
-                      <HiCheckCircle size={16} className="absolute top-2 right-2 text-primary-600" />
+                    <p className={`text-xs font-medium ${passStrength >= 3 ? 'text-green-600' : passStrength >= 2 ? 'text-yellow-600' : 'text-red-500'}`}>
+                      {passLabels[passStrength]} password
+                    </p>
+                  </div>
+                )}
+                {errors.password && <p className="text-red-500 text-xs mt-1">{errors.password}</p>}
+              </div>
+
+              {/* Confirm Password */}
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-1.5">Confirm Password</label>
+                <div className="relative">
+                  <HiLockClosed size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                  <input 
+                    type={showConf ? 'text' : 'password'} 
+                    placeholder="Repeat password"
+                    name="confirmPassword"
+                    value={form.confirmPassword} 
+                    onChange={handleInputChange}
+                    className={`w-full pl-9 pr-10 py-3 rounded-xl border text-sm bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-2 transition-all ${
+                      errors.confirmPassword ? 'border-red-400 focus:ring-red-400' : 'border-gray-300 dark:border-gray-700 focus:ring-blue-500'
+                    }`} 
+                  />
+                  <button type="button" onClick={() => setShowConf(!showConf)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400">
+                    {showConf ? <HiEyeSlash size={17} /> : <HiEye size={17} />}
+                  </button>
+                </div>
+                {errors.confirmPassword && <p className="text-red-500 text-xs mt-1">{errors.confirmPassword}</p>}
+              </div>
+
+              <button onClick={handleNext}
+                className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl transition-all flex items-center justify-center gap-2 text-sm mt-2">
+                Continue <HiArrowRight size={16} />
+              </button>
+            </motion.div>
+          )}
+
+          {/* ── STEP 1: Citizenship Verification ── */}
+          {step === 1 && (
+            <motion.div key="s1" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -20 }}
+              className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 p-6 space-y-5">
+
+              <div>
+                <h3 className="font-bold text-gray-900 dark:text-white">🪪 Nāgrīktā Pramāṇīkaran</h3>
+                <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                  {form.role === 'citizen'
+                    ? 'Upload a government-issued ID to verify your citizenship. Required to submit complaints.'
+                    : 'Upload your employment ID or government ID to verify your worker account.'
+                  }
+                </p>
+              </div>
+
+              {/* Notice */}
+              <div className="flex items-start gap-3 p-3 bg-blue-50 dark:bg-blue-900/20 rounded-xl border border-blue-200 dark:border-blue-800">
+                <HiShieldCheck size={18} className="text-blue-600 flex-shrink-0 mt-0.5" />
+                <p className="text-xs text-blue-700 dark:text-blue-400">
+                  Your ID documents are encrypted and stored securely. Admin reviews them to prevent fake complaints.
+                  Verified users get a ✅ badge.
+                </p>
+              </div>
+
+              {/* ID Type */}
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">
+                  ID Type <span className="text-red-500">*</span>
+                </label>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {ID_TYPES.map(t => (
+                    <button key={t.value} type="button"
+                      onClick={() => setIdField('idType', t.value)}
+                      className={`p-2.5 rounded-xl border-2 text-left text-xs font-semibold transition-all ${
+                        idForm.idType === t.value
+                          ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-400'
+                          : 'border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:border-gray-300'
+                      }`}>
+                      {idForm.idType === t.value && <HiCheckCircle size={12} className="mb-1 text-blue-500" />}
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* ID Number */}
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-1.5">
+                  ID Number <span className="text-red-500">*</span>
+                </label>
+                <div className="relative">
+                  <HiIdentification size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                  <input 
+                    name="idNumber"
+                    value={idForm.idNumber}
+                    onChange={handleIdInputChange}
+                    placeholder="Enter your ID number..."
+                    className="w-full pl-9 pr-4 py-3 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm transition-all"
+                  />
+                </div>
+              </div>
+
+              {/* ID Upload */}
+              <div className="grid grid-cols-2 gap-3">
+                {[
+                  { key: 'idFront', label: 'Front Side', required: true },
+                  { key: 'idBack',  label: 'Back Side',  required: false }
+                ].map(({ key, label, required }) => (
+                  <div key={key}>
+                    <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1.5">
+                      {label} {required && <span className="text-red-500">*</span>}
+                    </label>
+                    {idForm[key] ? (
+                      <div className="relative rounded-xl overflow-hidden bg-gray-100 dark:bg-gray-800 aspect-video">
+                        <img src={idForm[key].url} alt={label}
+                          className="w-full h-full object-cover" />
+                        <button
+                          onClick={() => setIdField(key, null)}
+                          className="absolute top-1.5 right-1.5 w-6 h-6 bg-red-500 text-white rounded-full flex items-center justify-center">
+                          <HiXMark size={12} />
+                        </button>
+                        <div className="absolute bottom-0 left-0 right-0 bg-black/50 px-2 py-1">
+                          <p className="text-white text-xs truncate">{idForm[key].name}</p>
+                        </div>
+                      </div>
+                    ) : (
+                      <label className="flex flex-col items-center justify-center gap-1.5 border-2 border-dashed border-gray-300 dark:border-gray-700 rounded-xl aspect-video cursor-pointer hover:border-blue-400 hover:bg-blue-50/30 dark:hover:bg-blue-900/10 transition-all">
+                        <HiCamera size={22} className="text-gray-400" />
+                        <span className="text-xs text-gray-400 text-center">Upload {label}</span>
+                        <span className="text-xs text-gray-300">JPG, PNG, PDF</span>
+                        <input type="file" accept="image/*,.pdf" className="hidden"
+                          onChange={e => handleFileUpload(key, e.target.files[0])} />
+                      </label>
                     )}
-                  </label>
+                  </div>
                 ))}
               </div>
-              {errors.role && <p className="text-red-500 text-xs mt-1">{errors.role.message}</p>}
-            </div>
 
-            {/* Name */}
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Full Name</label>
-              <div className="relative">
-                <HiUser size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-                <input {...register('name')} placeholder="John Doe"
-                  className={`input-field pl-10 ${errors.name ? 'border-red-500' : ''}`} />
-              </div>
-              {errors.name && <p className="text-red-500 text-xs mt-1">{errors.name.message}</p>}
-            </div>
+              {/* Skip option */}
+              <p className="text-xs text-center text-gray-400">
+                You can skip and verify later — but you won't be able to submit complaints until verified.
+              </p>
 
-            {/* Email */}
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Email</label>
-              <div className="relative">
-                <HiEnvelope size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-                <input {...register('email')} type="email" placeholder="you@example.com"
-                  className={`input-field pl-10 ${errors.email ? 'border-red-500' : ''}`} />
-              </div>
-              {errors.email && <p className="text-red-500 text-xs mt-1">{errors.email.message}</p>}
-            </div>
-
-            {/* Phone */}
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Phone</label>
-              <div className="relative">
-                <HiPhone size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-                <input {...register('phone')} placeholder="+91 9876543210"
-                  className={`input-field pl-10 ${errors.phone ? 'border-red-500' : ''}`} />
-              </div>
-              {errors.phone && <p className="text-red-500 text-xs mt-1">{errors.phone.message}</p>}
-            </div>
-
-            {/* Password */}
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Password</label>
-              <div className="relative">
-                <HiLockClosed size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-                <input {...register('password')} type={showPassword ? 'text' : 'password'}
-                  placeholder="Min 8 characters"
-                  className={`input-field pl-10 pr-10 ${errors.password ? 'border-red-500' : ''}`} />
-                <button type="button" onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400">
-                  {showPassword ? <HiEyeSlash size={18} /> : <HiEye size={18} />}
+              <div className="flex gap-3">
+                <button onClick={() => setStep(0)}
+                  className="flex items-center gap-2 px-5 py-3 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-xl font-medium text-sm transition-all">
+                  <HiArrowLeft size={16} /> Back
+                </button>
+                <button onClick={handleNext} disabled={loading}
+                  className="flex-1 py-3 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-bold rounded-xl transition-all flex items-center justify-center gap-2 text-sm">
+                  {loading
+                    ? <><span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />Creating account...</>
+                    : <>Create Account <HiArrowRight size={16} /></>
+                  }
                 </button>
               </div>
-              {password && (
-                <div className="mt-2 space-y-1">
-                  <div className="flex gap-1">
-                    {[1, 2, 3, 4].map(i => (
-                      <div key={i} className={`h-1 flex-1 rounded-full transition-all ${
-                        i <= strength ? strengthColors[strength] : 'bg-gray-200 dark:bg-gray-700'
-                      }`} />
-                    ))}
+
+              <button onClick={handleSkipVerification} disabled={loading}
+                className="w-full py-2 text-sm text-gray-400 hover:text-gray-600 transition-colors">
+                Skip verification for now →
+              </button>
+            </motion.div>
+          )}
+
+          {/* ── STEP 2: Success ── */}
+          {step === 2 && (
+            <motion.div key="s2" initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }}
+              className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 p-8 text-center space-y-5">
+              <div className="w-20 h-20 bg-green-100 dark:bg-green-900/30 rounded-full flex items-center justify-center mx-auto">
+                <HiCheckCircle size={40} className="text-green-600" />
+              </div>
+              <div>
+                <h3 className="text-2xl font-bold text-gray-900 dark:text-white">Account Created! 🎉</h3>
+                <p className="text-gray-500 dark:text-gray-400 mt-2 text-sm">
+                  {idForm.idFront
+                    ? 'Your ID documents have been submitted for verification. An admin will review them shortly.'
+                    : 'Your account is created. Please upload your citizenship ID to start submitting complaints.'
+                  }
+                </p>
+              </div>
+              <div className="space-y-2">
+                {[
+                  { done: true,            label: 'Account created' },
+                  { done: !!idForm.idFront, label: 'ID document uploaded' },
+                  { done: false,            label: 'Admin verification (pending)' },
+                  { done: false,            label: 'Start submitting complaints' }
+                ].map((item, i) => (
+                  <div key={i} className="flex items-center gap-3 text-left">
+                    <div className={`w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0 ${
+                      item.done ? 'bg-green-500' : 'bg-gray-200 dark:bg-gray-700'
+                    }`}>
+                      {item.done
+                        ? <HiCheckCircle size={14} className="text-white" />
+                        : <span className="text-gray-400 text-xs">{i + 1}</span>
+                      }
+                    </div>
+                    <p className={`text-sm ${item.done ? 'text-gray-900 dark:text-white font-medium' : 'text-gray-400'}`}>
+                      {item.label}
+                    </p>
                   </div>
-                  <p className={`text-xs ${strength >= 3 ? 'text-green-600' : strength >= 2 ? 'text-yellow-600' : 'text-red-500'}`}>
-                    {strengthLabels[strength]} password
-                  </p>
-                </div>
-              )}
-              {errors.password && <p className="text-red-500 text-xs mt-1">{errors.password.message}</p>}
-            </div>
-
-            {/* Confirm Password */}
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Confirm Password</label>
-              <div className="relative">
-                <HiLockClosed size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-                <input {...register('confirmPassword')} type={showConfirm ? 'text' : 'password'}
-                  placeholder="Repeat password"
-                  className={`input-field pl-10 pr-10 ${errors.confirmPassword ? 'border-red-500' : ''}`} />
-                <button type="button" onClick={() => setShowConfirm(!showConfirm)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400">
-                  {showConfirm ? <HiEyeSlash size={18} /> : <HiEye size={18} />}
-                </button>
+                ))}
               </div>
-              {errors.confirmPassword && <p className="text-red-500 text-xs mt-1">{errors.confirmPassword.message}</p>}
-            </div>
+              <button onClick={() => navigate('/login')}
+                className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl transition-all text-sm">
+                Go to Login →
+              </button>
+            </motion.div>
+          )}
 
-            {/* Terms */}
-            <div className="flex items-start gap-2">
-              <input {...register('agreeTerms')} type="checkbox" id="terms"
-                className="w-4 h-4 rounded accent-primary-600 mt-0.5 cursor-pointer" />
-              <label htmlFor="terms" className="text-sm text-gray-600 dark:text-gray-400 cursor-pointer">
-                I agree to the{' '}
-                <a href="#" className="text-primary-600 hover:underline">Terms of Service</a> and{' '}
-                <a href="#" className="text-primary-600 hover:underline">Privacy Policy</a>
-              </label>
-            </div>
-            {errors.agreeTerms && <p className="text-red-500 text-xs">{errors.agreeTerms.message}</p>}
+        </AnimatePresence>
 
-            <motion.button type="submit" disabled={loading}
-              whileTap={{ scale: 0.98 }}
-              className="btn-primary w-full py-3 flex items-center justify-center gap-2">
-              {loading ? (
-                <><span className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" /> Creating account...</>
-              ) : 'Create Account'}
-            </motion.button>
-          </form>
-        </div>
-
-        <p className="text-center text-sm text-gray-500 dark:text-gray-400 mt-6">
-          Already have an account?{' '}
-          <Link to="/login" className="text-primary-600 hover:underline font-medium">Sign in</Link>
-        </p>
+        {step === 0 && (
+          <p className="text-center text-sm text-gray-500 dark:text-gray-400 mt-5">
+            Already have an account?{' '}
+            <Link to="/login" className="text-blue-600 hover:underline font-semibold">Sign in</Link>
+          </p>
+        )}
       </motion.div>
     </div>
   )

@@ -7,12 +7,19 @@ import { timeAgo } from '../../utils/helpers'
 
 const NotificationBell = () => {
   const [isOpen, setIsOpen] = useState(false)
-  const { list, unreadCount } = useSelector(state => state.notifications)
+  
+  // ── FIX: Add fallback for undefined state ──
+  const notificationsState = useSelector(state => state.notifications)
+  const list = notificationsState?.list || []
+  const unreadCount = notificationsState?.unreadCount || 0
+  
   const dispatch = useDispatch()
   const ref = useRef(null)
 
   useEffect(() => {
-    const handler = (e) => { if (ref.current && !ref.current.contains(e.target)) setIsOpen(false) }
+    const handler = (e) => { 
+      if (ref.current && !ref.current.contains(e.target)) setIsOpen(false) 
+    }
     document.addEventListener('mousedown', handler)
     return () => document.removeEventListener('mousedown', handler)
   }, [])
@@ -51,8 +58,13 @@ const NotificationBell = () => {
             <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200 dark:border-gray-800">
               <h3 className="font-semibold text-gray-900 dark:text-white">Notifications</h3>
               {unreadCount > 0 && (
-                <button onClick={() => dispatch(markAllRead())}
-                  className="text-xs text-primary-600 hover:underline flex items-center gap-1">
+                <button 
+                  onClick={() => {
+                    dispatch(markAllRead())
+                    // Optionally show toast
+                  }}
+                  className="text-xs text-primary-600 hover:underline flex items-center gap-1"
+                >
                   <HiCheck size={14} /> Mark all read
                 </button>
               )}
@@ -63,19 +75,21 @@ const NotificationBell = () => {
                   <HiBell size={32} className="mx-auto mb-2 opacity-30" />
                   <p className="text-sm">No notifications</p>
                 </div>
-              ) : list.slice(0, 10).map(n => (
-                <motion.div
-                  key={n.id}
-                  onClick={() => dispatch(markAsRead(n.id))}
-                  whileHover={{ backgroundColor: 'rgba(0,0,0,0.02)' }}
-                  className={`px-4 py-3 cursor-pointer ${!n.read ? 'bg-primary-50/50 dark:bg-primary-900/10' : ''}`}
-                >
-                  <p className={`text-sm ${!n.read ? 'font-medium text-gray-900 dark:text-white' : 'text-gray-600 dark:text-gray-400'}`}>
-                    {n.message}
-                  </p>
-                  <p className="text-xs text-gray-400 mt-1">{timeAgo(n.createdAt)}</p>
-                </motion.div>
-              ))}
+              ) : (
+                list.slice(0, 10).map(n => (
+                  <motion.div
+                    key={n.id}
+                    onClick={() => dispatch(markAsRead(n.id))}
+                    whileHover={{ backgroundColor: 'rgba(0,0,0,0.02)' }}
+                    className={`px-4 py-3 cursor-pointer ${!n.read ? 'bg-primary-50/50 dark:bg-primary-900/10' : ''}`}
+                  >
+                    <p className={`text-sm ${!n.read ? 'font-medium text-gray-900 dark:text-white' : 'text-gray-600 dark:text-gray-400'}`}>
+                      {n.message}
+                    </p>
+                    <p className="text-xs text-gray-400 mt-1">{timeAgo(n.createdAt)}</p>
+                  </motion.div>
+                ))
+              )}
             </div>
           </motion.div>
         )}

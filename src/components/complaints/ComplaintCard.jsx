@@ -5,13 +5,19 @@ import { StatusBadge, PriorityBadge } from './StatusBadge'
 import { COMPLAINT_CATEGORIES } from '../../utils/constants'
 import { timeAgo, truncate } from '../../utils/helpers'
 
-const ComplaintCard = ({ complaint, onClick, showActions = false, onAssign, onApprove, onReject }) => {
+const ComplaintCard = ({ 
+  complaint, 
+  showActions = false, 
+  onAssign, 
+  onApprove, 
+  onReject 
+}) => {
   const navigate = useNavigate()
   const cat = COMPLAINT_CATEGORIES.find(c => c.value === complaint.category)
 
   const handleClick = () => {
-    if (onClick) onClick(complaint)
-    else navigate(`/complaints/${complaint._id}`)
+    // Navigate to the complaint detail page
+    navigate(`/admin/complaints/${complaint._id}`)
   }
 
   return (
@@ -22,16 +28,16 @@ const ComplaintCard = ({ complaint, onClick, showActions = false, onAssign, onAp
       exit={{ opacity: 0, y: -20 }}
       whileHover={{ y: -2 }}
       onClick={handleClick}
-      className="card p-5 cursor-pointer hover:shadow-lg transition-all duration-300 group"
+      className="card p-5 cursor-pointer hover:shadow-lg transition-all duration-300 group border border-gray-200 dark:border-gray-800 rounded-2xl bg-white dark:bg-gray-900"
     >
       {/* Header */}
       <div className="flex items-start justify-between gap-3 mb-3">
-        <div className="flex items-center gap-2.5">
-          <div className="w-10 h-10 rounded-xl bg-primary-100 dark:bg-primary-900/30 flex items-center justify-center text-xl">
+        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+          <div className="w-10 h-10 rounded-xl bg-primary-100 dark:bg-primary-900/30 flex items-center justify-center text-xl flex-shrink-0">
             {cat?.icon || '📋'}
           </div>
-          <div>
-            <h3 className="font-semibold text-gray-900 dark:text-white text-sm group-hover:text-primary-600 transition-colors">
+          <div className="min-w-0">
+            <h3 className="font-semibold text-gray-900 dark:text-white text-sm group-hover:text-primary-600 transition-colors truncate">
               {truncate(complaint.title, 60)}
             </h3>
             <p className="text-xs text-gray-400 font-mono mt-0.5">{complaint.complaintId}</p>
@@ -44,7 +50,7 @@ const ComplaintCard = ({ complaint, onClick, showActions = false, onAssign, onAp
       </div>
 
       {/* Description */}
-      <p className="text-sm text-gray-600 dark:text-gray-400 mb-3 leading-relaxed">
+      <p className="text-sm text-gray-600 dark:text-gray-400 mb-3 leading-relaxed line-clamp-2">
         {truncate(complaint.description, 120)}
       </p>
 
@@ -92,12 +98,17 @@ const ComplaintCard = ({ complaint, onClick, showActions = false, onAssign, onAp
               </button>
             </>
           )}
-          {complaint.status === 'approved' && (
+          {(complaint.status === 'approved' || complaint.status === 'pending') && !complaint.assignedWorker && (
             <button onClick={() => onAssign?.(complaint)}
               className="flex-1 py-1.5 text-xs font-medium bg-purple-100 text-purple-700 rounded-lg
                 hover:bg-purple-200 transition-colors">
               👷 Assign Worker
             </button>
+          )}
+          {complaint.status === 'assigned' && complaint.assignedWorker && (
+            <div className="flex-1 text-center py-1.5 text-xs font-medium bg-purple-100 text-purple-700 rounded-lg">
+              👷 Assigned to {complaint.assignedWorker.name}
+            </div>
           )}
         </div>
       )}

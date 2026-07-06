@@ -26,6 +26,7 @@ import {
   HiMagnifyingGlass,
   HiFunnel,
   HiArrowDownTray,
+  HiUserGroup,
 } from 'react-icons/hi2'
 
 import toast from 'react-hot-toast'
@@ -39,8 +40,7 @@ export default function ComplaintsManagement() {
     complaint: null,
   })
 
-  const [selectedWorker, setSelectedWorker] =
-    useState('')
+  const [selectedWorker, setSelectedWorker] = useState('')
 
   const [search, setSearch] = useState('')
 
@@ -53,11 +53,10 @@ export default function ComplaintsManagement() {
   const dispatch = useDispatch()
 
   const { list: complaintsRaw, loading = false } = useSelector((state) => state.complaints) || {}
-const complaints = complaintsRaw || []
+  const complaints = complaintsRaw || []
 
-
- const { list: workersRaw } = useSelector((state) => state.workers) || {}
-const workers = workersRaw || []
+  const { list: workersRaw } = useSelector((state) => state.workers) || {}
+  const workers = workersRaw || []
 
   useEffect(() => {
     dispatch(fetchComplaints({}))
@@ -125,57 +124,33 @@ const workers = workersRaw || []
 
   const handleExport = async (format) => {
     try {
-      const blob =
-        await complaintsAPI.exportData(
-          format,
-          filters
-        )
-
-      downloadBlob(
-        blob.data,
-        `complaints-${Date.now()}.${format}`
-      )
-
-      toast.success(
-        `Exported as ${format.toUpperCase()}`
-      )
+      const blob = await complaintsAPI.exportData(format, filters)
+      downloadBlob(blob.data, `complaints-${Date.now()}.${format}`)
+      toast.success(`Exported as ${format.toUpperCase()}`)
     } catch (error) {
       toast.error('Export failed')
     }
   }
 
+  // ── ADD THIS: Quick assign from complaint card ──
+  const handleQuickAssign = (complaint) => {
+    setAssignModal({
+      open: true,
+      complaint,
+    })
+  }
+
   const filtered = complaints.filter((c) => {
-    if (
-      filters.status &&
-      c.status !== filters.status
-    )
-      return false
-
-    if (
-      filters.category &&
-      c.category !== filters.category
-    )
-      return false
-
-    if (
-      filters.priority &&
-      c.priority !== filters.priority
-    )
-      return false
+    if (filters.status && c.status !== filters.status) return false
+    if (filters.category && c.category !== filters.category) return false
+    if (filters.priority && c.priority !== filters.priority) return false
 
     if (search) {
       const s = search.toLowerCase()
-
       return (
-        c.title
-          ?.toLowerCase()
-          .includes(s) ||
-        c.complaintId
-          ?.toLowerCase()
-          .includes(s) ||
-        c.description
-          ?.toLowerCase()
-          .includes(s)
+        c.title?.toLowerCase().includes(s) ||
+        c.complaintId?.toLowerCase().includes(s) ||
+        c.description?.toLowerCase().includes(s)
       )
     }
 
@@ -184,25 +159,11 @@ const workers = workersRaw || []
 
   return (
     <div className="flex h-screen overflow-hidden bg-gray-50 dark:bg-gray-950">
-      {/* Sidebar */}
-      <Sidebar
-        isOpen={sidebarOpen}
-        onClose={() =>
-          setSidebarOpen(false)
-        }
-      />
+      <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
 
-      {/* Main Content */}
-     <div className="flex flex-1 flex-col overflow-hidden lg:ml-64">
-        {/* Navbar */}
-        <Navbar
-          title="Complaints Management"
-          onMenuClick={() =>
-            setSidebarOpen(true)
-          }
-        />
+      <div className="flex flex-1 flex-col overflow-hidden lg:ml-64">
+        <Navbar title="Complaints Management" onMenuClick={() => setSidebarOpen(true)} />
 
-        {/* Page Content */}
         <main className="flex-1 overflow-y-auto p-4 md:p-6">
           {/* Header */}
           <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
@@ -210,29 +171,21 @@ const workers = workersRaw || []
               <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
                 Complaints Management
               </h1>
-
               <p className="mt-1 text-gray-600 dark:text-gray-400">
-                Manage complaints, approvals,
-                assignments and reports.
+                Manage complaints, approvals, assignments and reports.
               </p>
             </div>
 
-            {/* Export Buttons */}
             <div className="flex gap-3">
               <button
-                onClick={() =>
-                  handleExport('csv')
-                }
+                onClick={() => handleExport('csv')}
                 className="flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-white transition hover:bg-blue-700"
               >
                 <HiArrowDownTray className="h-5 w-5" />
                 CSV
               </button>
-
               <button
-                onClick={() =>
-                  handleExport('pdf')
-                }
+                onClick={() => handleExport('pdf')}
                 className="flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2 text-white transition hover:bg-red-700"
               >
                 <HiArrowDownTray className="h-5 w-5" />
@@ -244,182 +197,85 @@ const workers = workersRaw || []
           {/* Search + Filters */}
           <div className="mb-6 rounded-2xl bg-white p-4 shadow-sm dark:bg-gray-900">
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-              {/* Search */}
               <div className="relative">
                 <HiMagnifyingGlass className="absolute left-3 top-3 h-5 w-5 text-gray-400" />
-
                 <input
                   type="text"
                   placeholder="Search complaints..."
                   value={search}
-                  onChange={(e) =>
-                    setSearch(e.target.value)
-                  }
+                  onChange={(e) => setSearch(e.target.value)}
                   className="w-full rounded-xl border border-gray-300 bg-white py-2 pl-10 pr-4 text-sm outline-none focus:border-blue-500 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
                 />
               </div>
 
-             {/* Status */}
-<select
-  value={filters.status}
-  onChange={(e) =>
-    setFilters({
-      ...filters,
-      status: e.target.value,
-    })
-  }
-  className="rounded-xl border border-gray-300 bg-white px-4 py-2 text-sm outline-none focus:border-blue-500 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
->
-  <option value="">
-    All Status
-  </option>
-
-  {Object.entries(COMPLAINT_STATUS).map(
-    ([key, status]) => (
-      <option
-        key={key}
-        value={key}
-      >
-        {status.label}
-      </option>
-    )
-  )}
-</select>
-
-{/* Category */}
-<select
-  value={filters.category}
-  onChange={(e) =>
-    setFilters({
-      ...filters,
-      category: e.target.value,
-    })
-  }
-  className="rounded-xl border border-gray-300 bg-white px-4 py-2 text-sm outline-none focus:border-blue-500 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
->
-  <option value="">
-    All Categories
-  </option>
-
-  {COMPLAINT_CATEGORIES.map(
-    (category) => (
-      <option
-        key={category.value}
-        value={category.value}
-      >
-        {category.label}
-      </option>
-    )
-  )}
-</select>
-
-              {/* Priority */}
               <select
-                value={filters.priority}
-                onChange={(e) =>
-                  setFilters({
-                    ...filters,
-                    priority: e.target.value,
-                  })
-                }
+                value={filters.status}
+                onChange={(e) => setFilters({ ...filters, status: e.target.value })}
                 className="rounded-xl border border-gray-300 bg-white px-4 py-2 text-sm outline-none focus:border-blue-500 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
               >
-                <option value="">
-                  All Priorities
-                </option>
+                <option value="">All Status</option>
+                {Object.entries(COMPLAINT_STATUS).map(([key, status]) => (
+                  <option key={key} value={key}>{status.label}</option>
+                ))}
+              </select>
 
-                <option value="low">
-                  Low
-                </option>
+              <select
+                value={filters.category}
+                onChange={(e) => setFilters({ ...filters, category: e.target.value })}
+                className="rounded-xl border border-gray-300 bg-white px-4 py-2 text-sm outline-none focus:border-blue-500 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+              >
+                <option value="">All Categories</option>
+                {COMPLAINT_CATEGORIES.map((category) => (
+                  <option key={category.value} value={category.value}>
+                    {category.label}
+                  </option>
+                ))}
+              </select>
 
-                <option value="medium">
-                  Medium
-                </option>
-
-                <option value="high">
-                  High
-                </option>
-
-                <option value="urgent">
-                  Urgent
-                </option>
+              <select
+                value={filters.priority}
+                onChange={(e) => setFilters({ ...filters, priority: e.target.value })}
+                className="rounded-xl border border-gray-300 bg-white px-4 py-2 text-sm outline-none focus:border-blue-500 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+              >
+                <option value="">All Priorities</option>
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+                <option value="emergency">Emergency</option>
               </select>
             </div>
           </div>
 
-          {/* Complaints */}
+          {/* Complaints Grid */}
           {loading ? (
             <div className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
               {[...Array(6)].map((_, index) => (
-                <SkeletonLoader
-                  key={index}
-                  className="h-64 rounded-2xl"
-                />
+                <SkeletonLoader key={index} className="h-64 rounded-2xl" />
               ))}
             </div>
           ) : filtered.length === 0 ? (
             <div className="rounded-2xl bg-white p-10 text-center shadow-sm dark:bg-gray-900">
               <HiFunnel className="mx-auto mb-4 h-14 w-14 text-gray-400" />
-
               <h3 className="text-lg font-semibold text-gray-800 dark:text-white">
                 No complaints found
               </h3>
-
               <p className="mt-2 text-gray-500 dark:text-gray-400">
-                Try changing filters or
-                search terms.
+                Try changing filters or search terms.
               </p>
             </div>
           ) : (
             <AnimatePresence mode="wait">
-              <motion.div
-                layout
-                className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3"
-              >
-                {filtered.map(
-                  (complaint) => (
-                    <motion.div
-                      key={complaint._id}
-                      layout
-                      initial={{
-                        opacity: 0,
-                        y: 20,
-                      }}
-                      animate={{
-                        opacity: 1,
-                        y: 0,
-                      }}
-                      exit={{
-                        opacity: 0,
-                        y: -20,
-                      }}
-                      transition={{
-                        duration: 0.3,
-                      }}
-                    >
-                      <ComplaintCard
-                        complaint={complaint}
-                         showActions={true}
-                        onApprove={() =>
-                          handleApprove(
-                            complaint._id
-                          )
-                        }
-                        onReject={() =>
-                          handleReject(
-                            complaint._id
-                          )
-                        }
-                        onAssign={() =>
-                          setAssignModal({
-                            open: true,
-                            complaint,
-                          })
-                        }
-                      />
-                    </motion.div>
-                  )
-                )}
+              <motion.div layout className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
+                {filtered.map((complaint) => (
+                  <ComplaintCard
+                    key={complaint._id}
+                    complaint={complaint}
+                    showActions={true}
+                    onApprove={handleApprove}
+                    onReject={handleReject}
+                    onAssign={() => handleQuickAssign(complaint)}
+                  />
+                ))}
               </motion.div>
             </AnimatePresence>
           )}
@@ -429,34 +285,24 @@ const workers = workersRaw || []
       {/* Assign Worker Modal */}
       <Modal
         isOpen={assignModal.open}
-        onClose={() =>
-          setAssignModal({
-            open: false,
-            complaint: null,
-          })
-        }
+        onClose={() => setAssignModal({ open: false, complaint: null })}
         title="Assign Worker"
       >
         <div className="space-y-4">
+          <p className="text-sm text-gray-600 dark:text-gray-400">
+            Assign a worker to: <span className="font-semibold text-gray-900 dark:text-white">
+              {assignModal.complaint?.title}
+            </span>
+          </p>
           <select
             value={selectedWorker}
-            onChange={(e) =>
-              setSelectedWorker(
-                e.target.value
-              )
-            }
+            onChange={(e) => setSelectedWorker(e.target.value)}
             className="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 outline-none focus:border-blue-500 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
           >
-            <option value="">
-              Select Worker
-            </option>
-
+            <option value="">Select Worker</option>
             {workers.map((worker) => (
-              <option
-                key={worker._id}
-                value={worker._id}
-              >
-                {worker.name}
+              <option key={worker._id} value={worker._id}>
+                {worker.name} - {worker.department || 'General'}
               </option>
             ))}
           </select>
