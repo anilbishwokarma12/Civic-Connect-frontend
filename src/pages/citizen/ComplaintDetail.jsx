@@ -1,3 +1,4 @@
+// src/pages/citizen/ComplaintDetail.jsx
 import { useState, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
@@ -17,81 +18,59 @@ import {
   HiStar, 
   HiCamera, 
   HiCheckCircle,
+  HiXMark
 } from 'react-icons/hi2'
 import { formatDate, timeAgo } from '../../utils/helpers'
 import toast from 'react-hot-toast'
 
-// ── DUMMY DATA FOR TESTING ──
-const DUMMY_COMPLAINT = {
-  _id: 'c003',
-  complaintId: 'CC-G7H8I9',
-  title: 'Water pipe burst emergency',
-  description: 'Underground water pipe has burst near Gandhi Nagar school. Water is flooding the road and entering nearby homes.',
-  category: 'water',
-  priority: 'emergency',
-  status: 'completed',
-  isEmergency: true,
-  location: {
-    address: 'Gandhi Nagar, School Road',
-    lat: 28.6300,
-    lng: 77.2200
-  },
-  citizen: {
-    _id: 'user_001',
-    name: 'Rahul Sharma',
-    email: 'rahul@example.com',
-    phone: '+91 9876543210'
-  },
-  assignedWorker: {
-    _id: 'worker_001',
-    name: 'Rajan Kumar',
-    phone: '+91 9876543212'
-  },
-  // ── BEFORE/AFTER PHOTOS ──
-  beforePhotos: [
-    'https://images.unsplash.com/photo-1584661454329-d5665f4a63ea?w=400&h=300&fit=crop',
-    'https://images.unsplash.com/photo-1584661454329-d5665f4a63ea?w=400&h=300&fit=crop'
-  ],
-  afterPhotos: [
-    'https://images.unsplash.com/photo-1584661454329-d5665f4a63ea?w=400&h=300&fit=crop&crop=center',
-    'https://images.unsplash.com/photo-1584661454329-d5665f4a63ea?w=400&h=300&fit=crop&crop=center'
-  ],
-  // ── FEEDBACK (null means no feedback yet) ──
-  feedback: null,
-  createdAt: new Date(Date.now() - 172800000).toISOString(),
-  updatedAt: new Date(Date.now() - 86400000).toISOString(),
-  timeline: [
-    {
-      status: 'pending',
-      notes: 'Emergency complaint submitted',
-      createdAt: new Date(Date.now() - 172800000).toISOString(),
-      updatedBy: 'Rahul Sharma'
-    },
-    {
-      status: 'approved',
-      notes: 'Emergency escalated',
-      createdAt: new Date(Date.now() - 171000000).toISOString(),
-      updatedBy: 'Anjali Verma'
-    },
-    {
-      status: 'assigned',
-      notes: 'Emergency team dispatched',
-      createdAt: new Date(Date.now() - 170000000).toISOString(),
-      updatedBy: 'Anjali Verma'
-    },
-    {
-      status: 'in_progress',
-      notes: 'Repair in progress',
-      createdAt: new Date(Date.now() - 168000000).toISOString(),
-      updatedBy: 'Rajan Kumar'
-    },
-    {
-      status: 'completed',
-      notes: 'Pipe repaired and road cleared',
-      createdAt: new Date(Date.now() - 86400000).toISOString(),
-      updatedBy: 'Rajan Kumar'
-    }
-  ]
+// ─── Status and Priority Helpers ───
+const getStatusStyle = (status) => {
+  const styles = {
+    PENDING_REVIEW: { label: 'Pending Review', bg: 'bg-yellow-100 dark:bg-yellow-900/30', text: 'text-yellow-700 dark:text-yellow-400', icon: '⏳' },
+    PENDING: { label: 'Pending', bg: 'bg-yellow-100 dark:bg-yellow-900/30', text: 'text-yellow-700 dark:text-yellow-400', icon: '⏳' },
+    APPROVED: { label: 'Approved', bg: 'bg-blue-100 dark:bg-blue-900/30', text: 'text-blue-700 dark:text-blue-400', icon: '✅' },
+    REJECTED: { label: 'Rejected', bg: 'bg-red-100 dark:bg-red-900/30', text: 'text-red-700 dark:text-red-400', icon: '❌' },
+    ASSIGNED: { label: 'Assigned', bg: 'bg-purple-100 dark:bg-purple-900/30', text: 'text-purple-700 dark:text-purple-400', icon: '👷' },
+    IN_PROGRESS: { label: 'In Progress', bg: 'bg-orange-100 dark:bg-orange-900/30', text: 'text-orange-700 dark:text-orange-400', icon: '🔧' },
+    COMPLETED: { label: 'Completed', bg: 'bg-green-100 dark:bg-green-900/30', text: 'text-green-700 dark:text-green-400', icon: '🎉' }
+  }
+  const key = status?.toUpperCase() || 'PENDING'
+  return styles[key] || styles.PENDING
+}
+
+const getPriorityStyle = (priority) => {
+  const styles = {
+    LOW: { label: 'Low', color: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' },
+    MEDIUM: { label: 'Medium', color: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400' },
+    HIGH: { label: 'High', color: 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400' },
+    URGENT: { label: 'Emergency', color: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400' }
+  }
+  const key = priority?.toUpperCase() || 'MEDIUM'
+  return styles[key] || styles.MEDIUM
+}
+
+const CATEGORY_ICONS = {
+  ROADS: '🛣️',
+  WATER: '💧',
+  ELECTRICITY: '⚡',
+  SANITATION: '🗑️',
+  STREETLIGHTS: '💡',
+  DRAINAGE: '🌊',
+  PARKS: '🌳',
+  ANIMAL: '🐾',
+  OTHER: '📋'
+}
+
+const CATEGORY_LABELS = {
+  ROADS: 'Roads & Infrastructure',
+  WATER: 'Water Supply',
+  ELECTRICITY: 'Electricity',
+  SANITATION: 'Sanitation & Waste',
+  STREETLIGHTS: 'Street Lights',
+  DRAINAGE: 'Drainage',
+  PARKS: 'Parks & Recreation',
+  ANIMAL: 'Stray Animals',
+  OTHER: 'Other'
 }
 
 export default function ComplaintDetail() {
@@ -108,32 +87,75 @@ export default function ComplaintDetail() {
   const [feedback, setFeedback] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [feedbackSubmitted, setFeedbackSubmitted] = useState(false)
+  const [showImageModal, setShowImageModal] = useState(false)
+  const [selectedImage, setSelectedImage] = useState(null)
 
+  // ─── FETCH REAL COMPLAINT DATA ───
   useEffect(() => {
     const load = async () => {
+      setLoading(true)
       try {
-        // ── BACKEND INTEGRATION POINT ──
-        // Replace with your actual API call:
-        // const [cRes, tRes] = await Promise.all([
-        //   complaintsAPI.getById(id),
-        //   complaintsAPI.getTimeline(id)
-        // ])
-        // setComplaint(cRes.data)
-        // setTimeline(tRes.data || [])
+        console.log('📋 Fetching complaint details for ID:', id)
         
-        // ── USING DUMMY DATA FOR TESTING ──
-        await new Promise(resolve => setTimeout(resolve, 800))
-        setComplaint(DUMMY_COMPLAINT)
-        setTimeline(DUMMY_COMPLAINT.timeline || [])
+        // ✅ Call the real API
+        const response = await complaintsAPI.getById(id)
+        console.log('📋 API Response:', response)
+        
+        // Extract data from ApiResponse wrapper
+        const data = response?.data || response || {}
+        console.log('📋 Extracted data:', data)
+        
+        // Map backend fields to frontend expectations
+        const mappedComplaint = {
+          id: data.id,
+          complaintNumber: data.complaintNumber,
+          title: data.title,
+          description: data.description,
+          category: data.category,
+          priority: data.priority,
+          status: data.status,
+          isEmergency: data.emergency || false,
+          emergencyReason: data.emergencyReason,
+          address: data.address,
+          latitude: data.latitude,
+          longitude: data.longitude,
+          images: data.images || [],
+          aiConfidence: data.aiConfidence,
+          aiValidate: data.aiValidate,
+          createdAt: data.createdAt,
+          updatedAt: data.updatedAt,
+          qrTrackingUrl: data.qrTrackingUrl,
+          statusTimeLine: data.statusTimeLine || [],
+          feedback: data.feedback || null,  // ✅ REAL FEEDBACK FROM BACKEND
+          assignedWorker: data.assignedWorker || null,
+          beforePhotos: data.beforePhotos || [],
+          afterPhotos: data.afterPhotos || [],
+          _original: data
+        }
+        
+        setComplaint(mappedComplaint)
+        setTimeline(mappedComplaint.statusTimeLine || [])
+        
+        // ✅ Check if feedback exists from backend
+        if (data.feedback) {
+          setFeedbackSubmitted(true)
+        }
+        
       } catch (error) {
-        toast.error('Failed to load complaint')
+        console.error('❌ Failed to load complaint:', error)
+        console.error('❌ Error response:', error.response?.data)
+        toast.error(error?.message || 'Failed to load complaint details')
       } finally {
         setLoading(false)
       }
     }
-    load()
+    
+    if (id) {
+      load()
+    }
   }, [id])
 
+  // ─── SUBMIT FEEDBACK (REAL API) ───
   const submitFeedback = async () => {
     if (!rating) {
       toast.error('Please select a rating')
@@ -142,19 +164,15 @@ export default function ComplaintDetail() {
 
     setSubmitting(true)
     try {
-      // ── BACKEND INTEGRATION POINT ──
-      // Replace with your actual API call:
-      // await complaintsAPI.addFeedback(id, { 
-      //   rating, 
-      //   feedback: feedback.trim() || 'No comment provided' 
-      // })
-      
-      // ── SIMULATE API CALL ──
-      await new Promise(resolve => setTimeout(resolve, 1000))
+      // ✅ Call the real API
+      await complaintsAPI.addFeedback(id, { 
+        rating, 
+        feedback: feedback.trim() || 'No comment provided' 
+      })
       
       toast.success('Thank you for your feedback!')
       
-      // Update local state
+      // ✅ Update local state with real feedback
       setComplaint(prev => ({
         ...prev,
         feedback: {
@@ -167,12 +185,14 @@ export default function ComplaintDetail() {
       setRating(0)
       setFeedback('')
     } catch (error) {
-      toast.error('Failed to submit feedback')
+      console.error('❌ Failed to submit feedback:', error)
+      toast.error(error?.message || 'Failed to submit feedback')
     } finally {
       setSubmitting(false)
     }
   }
 
+  // ─── LOADING STATE ───
   if (loading) {
     return (
       <div className="flex h-screen overflow-hidden bg-gray-50 dark:bg-gray-950">
@@ -187,6 +207,7 @@ export default function ComplaintDetail() {
     )
   }
 
+  // ─── NOT FOUND ───
   if (!complaint) {
     return (
       <div className="flex h-screen overflow-hidden bg-gray-50 dark:bg-gray-950">
@@ -207,7 +228,7 @@ export default function ComplaintDetail() {
     )
   }
 
-  const isCompleted = complaint?.status === 'completed'
+  const isCompleted = complaint?.status === 'completed' || complaint?.status === 'COMPLETED'
   const hasFeedback = complaint?.feedback !== null && complaint?.feedback !== undefined
 
   return (
@@ -233,7 +254,7 @@ export default function ComplaintDetail() {
               >
                 <HiQrCode size={16} /> QR
               </button>
-              {complaint.status !== 'pending' && complaint.status !== 'rejected' && (
+              {complaint.status !== 'PENDING' && complaint.status !== 'REJECTED' && (
                 <button
                   onClick={() => setShowChat(!showChat)}
                   className="btn-primary text-sm py-2 px-3 flex items-center gap-1.5"
@@ -245,7 +266,7 @@ export default function ComplaintDetail() {
           </div>
 
           <div className="grid lg:grid-cols-3 gap-6">
-            {/* Main Content */}
+            {/* ─── MAIN CONTENT ─── */}
             <div className="lg:col-span-2 space-y-6">
               {/* Complaint Info */}
               <div className="card p-6">
@@ -254,7 +275,7 @@ export default function ComplaintDetail() {
                     <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-1">
                       {complaint.title}
                     </h2>
-                    <p className="text-sm text-gray-400 font-mono">{complaint.complaintId}</p>
+                    <p className="text-sm text-gray-400 font-mono">{complaint.complaintNumber}</p>
                   </div>
                   <div className="flex flex-col gap-2 items-end">
                     <StatusBadge status={complaint.status} />
@@ -271,10 +292,14 @@ export default function ComplaintDetail() {
                     {complaint.images.map((img, i) => (
                       <div
                         key={i}
-                        className="aspect-square rounded-xl overflow-hidden bg-gray-100 dark:bg-gray-800"
+                        className="aspect-square rounded-xl overflow-hidden bg-gray-100 dark:bg-gray-800 cursor-pointer hover:opacity-80 transition-opacity"
+                        onClick={() => {
+                          setSelectedImage(img.imageUrl || img.url)
+                          setShowImageModal(true)
+                        }}
                       >
                         <img
-                          src={img}
+                          src={img.imageUrl || img.url}
                           alt={`Complaint ${i + 1}`}
                           className="w-full h-full object-cover"
                         />
@@ -287,7 +312,7 @@ export default function ComplaintDetail() {
                   <div>
                     <p className="text-gray-400 text-xs">Category</p>
                     <p className="font-medium text-gray-900 dark:text-white capitalize">
-                      {complaint.category}
+                      {CATEGORY_LABELS[complaint.category?.toUpperCase()] || complaint.category}
                     </p>
                   </div>
                   <div>
@@ -303,106 +328,53 @@ export default function ComplaintDetail() {
                     </p>
                   </div>
                 </div>
+
+                {/* AI Confidence */}
+                {complaint.aiConfidence !== undefined && (
+                  <div className="mt-4 pt-4 border-t border-gray-100 dark:border-gray-800">
+                    <div className="flex items-center gap-4 text-sm">
+                      <div>
+                        <p className="text-gray-400 text-xs">AI Confidence</p>
+                        <p className="font-medium text-gray-900 dark:text-white">
+                          {(complaint.aiConfidence * 100).toFixed(0)}%
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-gray-400 text-xs">AI Validated</p>
+                        <p className="font-medium text-gray-900 dark:text-white">
+                          {complaint.aiValidate ? '✅ Yes' : '❌ No'}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
 
-              {/* ── BEFORE/AFTER PHOTOS ── */}
-              {isCompleted && (
-                <motion.div
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="card p-6 border-2 border-green-200 dark:border-green-800"
-                >
-                  <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
-                    <HiCamera size={20} className="text-gray-500" />
-                    Work Completed
-                    <span className="ml-2 text-xs bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400 px-2 py-0.5 rounded-full font-semibold">
-                      ✅ Verified by Admin
-                    </span>
-                  </h3>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    {/* Before Photos */}
-                    <div>
-                      <h4 className="font-semibold text-gray-700 dark:text-gray-300 mb-3 flex items-center gap-2">
-                        <span className="w-3 h-3 rounded-full bg-red-500 inline-block"></span>
-                        Before
-                      </h4>
-                      <div className="grid grid-cols-2 gap-2">
-                        {complaint.beforePhotos?.length > 0 ? (
-                          complaint.beforePhotos.map((photo, i) => (
-                            <div
-                              key={i}
-                              className="rounded-xl overflow-hidden bg-gray-100 dark:bg-gray-800 aspect-video"
-                            >
-                              <img
-                                src={photo}
-                                alt={`Before ${i + 1}`}
-                                className="w-full h-full object-cover"
-                              />
-                            </div>
-                          ))
-                        ) : (
-                          <div className="col-span-2 text-center text-sm text-gray-400 py-4">
-                            No before photos available
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* After Photos */}
-                    <div>
-                      <h4 className="font-semibold text-gray-700 dark:text-gray-300 mb-3 flex items-center gap-2">
-                        <span className="w-3 h-3 rounded-full bg-green-500 inline-block"></span>
-                        After
-                      </h4>
-                      <div className="grid grid-cols-2 gap-2">
-                        {complaint.afterPhotos?.length > 0 ? (
-                          complaint.afterPhotos.map((photo, i) => (
-                            <div
-                              key={i}
-                              className="rounded-xl overflow-hidden bg-gray-100 dark:bg-gray-800 aspect-video ring-2 ring-green-400"
-                            >
-                              <img
-                                src={photo}
-                                alt={`After ${i + 1}`}
-                                className="w-full h-full object-cover"
-                              />
-                            </div>
-                          ))
-                        ) : (
-                          <div className="col-span-2 text-center text-sm text-gray-400 py-4">
-                            No after photos available
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="mt-4 pt-4 border-t border-gray-100 dark:border-gray-800">
-                    <div className="bg-green-50 dark:bg-green-900/20 rounded-xl p-4 text-center">
-                      <HiCheckCircle size={24} className="text-green-500 mx-auto mb-2" />
-                      <p className="text-sm text-green-700 dark:text-green-400">
-                        ✅ This complaint has been verified and completed by the admin.
-                      </p>
-                    </div>
-                  </div>
-                </motion.div>
-              )}
-
-              {/* Map */}
-              {complaint.location?.lat && (
+              {/* ── MAP ── */}
+              {complaint.latitude && complaint.longitude && (
                 <div className="card p-6">
                   <h3 className="font-semibold text-gray-900 dark:text-white mb-4">Location</h3>
                   <ComplaintMap
-                    complaints={[complaint]}
-                    center={[complaint.location.lat, complaint.location.lng]}
+                    complaints={[{
+                      location: {
+                        lat: complaint.latitude,
+                        lng: complaint.longitude,
+                        address: complaint.address
+                      }
+                    }]}
+                    center={[complaint.latitude, complaint.longitude]}
                     zoom={14}
                     height="250px"
                   />
+                  {complaint.address && (
+                    <p className="text-sm text-gray-500 dark:text-gray-400 mt-2">
+                      📍 {complaint.address}
+                    </p>
+                  )}
                 </div>
               )}
 
-              {/* ── RATING & FEEDBACK SECTION ── */}
+              {/* ── FEEDBACK SECTION (REAL) ── */}
               {isCompleted && (
                 <motion.div
                   initial={{ opacity: 0, y: 20 }}
@@ -481,7 +453,7 @@ export default function ComplaintDetail() {
                       </p>
                     </>
                   ) : (
-                    // ── Existing Feedback Display ──
+                    // ── Existing Feedback from Backend ──
                     <div className="space-y-3">
                       <div className="flex gap-1 justify-center">
                         {[1, 2, 3, 4, 5].map(i => (
@@ -515,7 +487,7 @@ export default function ComplaintDetail() {
               )}
             </div>
 
-            {/* Sidebar */}
+            {/* ─── SIDEBAR ─── */}
             <div className="space-y-6">
               {/* QR Code */}
               {showQR && (
@@ -526,7 +498,7 @@ export default function ComplaintDetail() {
                 >
                   <h3 className="font-semibold text-gray-900 dark:text-white mb-4">QR Tracking Code</h3>
                   <div className="bg-white p-3 rounded-xl inline-block">
-                    <QRCode value={`${window.location.origin}/complaints/${id}`} size={150} />
+                    <QRCode value={complaint.qrTrackingUrl || `${window.location.origin}/track/${complaint.complaintNumber}`} size={150} />
                   </div>
                   <p className="text-xs text-gray-400 mt-3">Scan to track this complaint</p>
                 </motion.div>
@@ -579,7 +551,7 @@ export default function ComplaintDetail() {
             </div>
           </div>
 
-          {/* Chat */}
+          {/* ─── CHAT ─── */}
           {showChat && complaint.assignedWorker && (
             <motion.div
               initial={{ opacity: 0, y: 20 }}
@@ -596,6 +568,29 @@ export default function ComplaintDetail() {
           )}
         </main>
       </div>
+
+      {/* ─── IMAGE MODAL ─── */}
+      {showImageModal && selectedImage && (
+        <div 
+          className="fixed inset-0 bg-black/90 flex items-center justify-center z-50 p-4"
+          onClick={() => setShowImageModal(false)}
+        >
+          <div className="relative max-w-4xl w-full">
+            <button
+              onClick={() => setShowImageModal(false)}
+              className="absolute -top-12 right-0 text-white hover:text-gray-300 transition-colors"
+            >
+              <HiXMark size={28} />
+            </button>
+            <img 
+              src={selectedImage} 
+              alt="Complaint full view"
+              className="w-full h-auto max-h-[80vh] object-contain rounded-xl"
+              onClick={(e) => e.stopPropagation()}
+            />
+          </div>
+        </div>
+      )}
     </div>
   )
 }

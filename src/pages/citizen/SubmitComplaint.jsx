@@ -1,3 +1,4 @@
+// src/pages/citizen/SubmitComplaint.jsx
 import { useState, useCallback, useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useNavigate } from 'react-router-dom'
@@ -10,6 +11,7 @@ import Sidebar from '../../components/common/Sidebar'
 import Navbar from '../../components/common/Navbar'
 import ComplaintMap from '../../components/complaints/ComplaintMap'
 import toast from 'react-hot-toast'
+import { useDispatch } from 'react-redux'
 import {
   HiCamera, HiMapPin, HiMicrophone, HiCpuChip,
   HiExclamationTriangle, HiXMark, HiCheckCircle,
@@ -26,57 +28,14 @@ const STEPS = [
   { id: 'review',   label: 'Review',        icon: '✅' }
 ]
 
-// ─── AI Mock (simulates your ML model) ───────────────────────
-const AI_CATEGORIES = {
-  pothole:    { category: 'roads',        icon: '🛣️',  label: 'Roads & Infrastructure' },
-  road:       { category: 'roads',        icon: '🛣️',  label: 'Roads & Infrastructure' },
-  water:      { category: 'water',        icon: '💧',  label: 'Water Supply'           },
-  pipe:       { category: 'water',        icon: '💧',  label: 'Water Supply'           },
-  electric:   { category: 'electricity',  icon: '⚡',  label: 'Electricity'            },
-  light:      { category: 'streetlights', icon: '💡',  label: 'Street Lights'          },
-  garbage:    { category: 'sanitation',   icon: '🗑️',  label: 'Sanitation & Waste'     },
-  drain:      { category: 'drainage',     icon: '🌊',  label: 'Drainage'               },
-  park:       { category: 'parks',        icon: '🌳',  label: 'Parks & Recreation'     },
-  default:    { category: 'other',        icon: '📋',  label: 'Other'                  }
-}
-
-const MOCK_TITLES = {
-  roads:        'Road Damage / Pothole Detected',
-  water:        'Water Supply Issue Detected',
-  electricity:  'Electrical Issue Detected',
-  streetlights: 'Street Light Malfunction Detected',
-  sanitation:   'Waste Management Issue Detected',
-  drainage:     'Drainage Blockage Detected',
-  parks:        'Park Maintenance Issue Detected',
-  other:        'Civic Issue Detected'
-}
-
-async function runMLModel(imageFile) {
-  // Simulate ML inference delay (replace with real API call later)
-  await new Promise(r => setTimeout(r, 2200))
-
-  // Simulate random prediction (in real app: send image to backend ML endpoint)
-  const categories = Object.values(AI_CATEGORIES).filter(c => c.category !== 'other')
-  const picked = categories[Math.floor(Math.random() * categories.length)]
-  const confidence = 0.72 + Math.random() * 0.25
-
-  const priorityRoll = Math.random()
-  const priority = priorityRoll > 0.85 ? 'emergency'
-                 : priorityRoll > 0.65 ? 'high'
-                 : priorityRoll > 0.35 ? 'medium'
-                 : 'low'
-
-  return {
-    category:    picked.category,
-    categoryIcon: picked.icon,
-    categoryLabel: picked.label,
-    title:       MOCK_TITLES[picked.category],
-    priority,
-    confidence,
-    keywords:    ['civic', 'issue', picked.category],
-    imageValid:  true,
-    isDuplicate: Math.random() < 0.1
-  }
+// ─── AI Category Mapping ───────────────────────────────────
+const CATEGORY_MAP = {
+  ANIMAL:       { category: 'animal',       icon: '🐾', label: 'Stray Animal' },
+  CRACKS:       { category: 'cracks',       icon: '🧱', label: 'Cracks & Structural Damage' },
+  OPEN_MANHOLE: { category: 'open_manhole', icon: '🕳️', label: 'Open Manhole' },
+  POTHOLE:      { category: 'pothole',      icon: '🛣️', label: 'Pothole' },
+  OTHER:        { category: 'other',        icon: '📋', label: 'Other' },
+  default:      { category: 'other',        icon: '📋', label: 'Other' }
 }
 
 const PRIORITY_CONFIG = {
@@ -86,12 +45,21 @@ const PRIORITY_CONFIG = {
   emergency: { label: 'Emergency', color: 'bg-red-100 text-red-700 border-red-300',          dot: 'bg-red-500'    }
 }
 
+// ✅ Priority mapping: frontend -> backend (UPPERCASE)
+// Backend enum: URGENT, HIGH, LOW, MEDIUM
+const PRIORITY_TO_BACKEND = {
+  low: 'LOW',
+  medium: 'MEDIUM',
+  high: 'HIGH',
+  emergency: 'URGENT'
+}
+
 // ─────────────────────────────────────────────────────────────
 
 export default function SubmitComplaint() {
   const [sidebarOpen, setSidebarOpen]   = useState(false)
   const [step, setStep]                 = useState(0)
-  const [image, setImage]               = useState(null)   // { file, url, name }
+  const [image, setImage]               = useState(null)
   const [aiResult, setAiResult]         = useState(null)
   const [aiLoading, setAiLoading]       = useState(false)
   const [aiError, setAiError]           = useState(false)
@@ -100,14 +68,13 @@ export default function SubmitComplaint() {
     categoryLabel: '', categoryIcon: '',
     priority: 'medium', isEmergency: false
   })
-  const [editingTitle, setEditingTitle] = useState(false)
-  const [editingPriority, setEditingPriority] = useState(false)
   const [locationAddress, setLocationAddress] = useState('')
   const [selectedLocation, setSelectedLocation] = useState(null)
   const [submitting, setSubmitting]     = useState(false)
   const [isRecording, setIsRecording]   = useState(false)
 
   const navigate = useNavigate()
+  const dispatch = useDispatch()
   const { location, loading: geoLoading, getLocation } = useGeolocation()
   const { isOnline, saveOfflineComplaint } = useOffline()
   const mediaRecorder = useRef(null)
@@ -125,7 +92,6 @@ export default function SubmitComplaint() {
       setImage(imgObj)
       setAiResult(null)
       setAiError(false)
-      // Auto-advance to AI step and run analysis
       setStep(1)
       runAI(imgObj)
     } catch {
@@ -153,20 +119,52 @@ export default function SubmitComplaint() {
     setAiLoading(true)
     setAiError(false)
     try {
-      const result = await runMLModel(imgObj?.file || image?.file)
-      setAiResult(result)
+      const fileToAnalyze = imgObj?.file || image?.file
+      
+      if (!fileToAnalyze) {
+        throw new Error('No image to analyze')
+      }
+      
+      console.log('🤖 Sending image to AI service:', fileToAnalyze.name)
+      
+      const response = await complaintsAPI.analyzeImage(fileToAnalyze)
+      console.log('📊 Full AI Response:', response)
+      
+      const result = response?.data || response
+      console.log('📊 Extracted result:', result)
+      
+      const categoryKey = result.category?.toUpperCase() || 'OTHER'
+      const categoryMap = CATEGORY_MAP[categoryKey] || CATEGORY_MAP.default
+      
+      const aiData = {
+        draftId: result.draftId,
+        category: categoryMap.category,
+        categoryIcon: categoryMap.icon,
+        categoryLabel: categoryMap.label,
+        confidence: result.confidence || 0.85,
+        title: result.suggestedTitle || 'Civic Issue Detected',
+        priority: result.complaintPriority || 'medium',
+        validImage: result.validImage !== false,
+        imageUrl: result.imageUrl
+      }
+      
+      setAiResult(aiData)
+      
       setForm(f => ({
         ...f,
-        title:         result.title,
-        category:      result.category,
-        categoryLabel: result.categoryLabel,
-        categoryIcon:  result.categoryIcon,
-        priority:      result.priority
+        title: aiData.title,
+        category: aiData.category,
+        categoryLabel: aiData.categoryLabel,
+        categoryIcon: aiData.categoryIcon,
+        priority: aiData.priority
       }))
-      toast.success('AI analysis complete!')
-    } catch {
+      
+      toast.success(`AI detected: ${aiData.categoryLabel}`)
+      
+    } catch (error) {
+      console.error('❌ AI Analysis error:', error)
       setAiError(true)
-      toast.error('AI analysis failed. Please fill details manually.')
+      toast.error(error?.message || 'AI analysis failed. Please fill details manually.')
     } finally {
       setAiLoading(false)
     }
@@ -223,35 +221,73 @@ export default function SubmitComplaint() {
   const handleSubmit = async () => {
     setSubmitting(true)
     try {
-      const payload = {
-        title:       form.title,
-        description: form.description,
-        category:    form.category,
-        priority:    form.isEmergency ? 'emergency' : form.priority,
-        isEmergency: form.isEmergency,
-        location:    selectedLocation,
-        locationAddress,
-        complaintId: `CC-${Date.now().toString(36).toUpperCase()}`,
-        aiConfidence: aiResult?.confidence,
-        aiProcessed:  !!aiResult
+      // ✅ Check token before submitting
+      const token = localStorage.getItem('civic_token')
+      if (!token) {
+        toast.error('Please login again')
+        navigate('/login')
+        return
       }
+      
+      // ✅ Map frontend priority to backend enum values (UPPERCASE)
+      // Backend expects: URGENT, HIGH, LOW, MEDIUM
+      const priorityKey = form.isEmergency ? 'emergency' : form.priority
+      const backendPriority = PRIORITY_TO_BACKEND[priorityKey] || 'MEDIUM'
+      
+      console.log('🔄 Priority mapping:', {
+        frontend: priorityKey,
+        backend: backendPriority
+      })
+      
+      // ✅ Build the request body matching your backend DTO
+      const payload = {
+        draftId: aiResult?.draftId,
+        title: form.title,
+        description: form.description,
+        priority: backendPriority,  // ✅ Sends: LOW, MEDIUM, HIGH, or URGENT
+        emergency: form.isEmergency,
+        location: {
+          address: locationAddress || 'Location not specified',
+          latitude: selectedLocation?.lat || 0,
+          longitude: selectedLocation?.lng || 0
+        }
+      }
+
+      console.log('📤 Submitting complaint payload:', payload)
 
       if (!isOnline) {
         await saveOfflineComplaint(payload)
-      } else {
-        const formData = new FormData()
-        Object.entries(payload).forEach(([k, v]) => {
-          if (v !== null && v !== undefined) {
-            formData.append(k, typeof v === 'object' ? JSON.stringify(v) : v)
-          }
-        })
-        if (image?.file) formData.append('images', image.file)
-        await complaintsAPI.create(formData)
-        toast.success('🎉 Complaint submitted successfully!')
+        toast.success('📱 Complaint saved offline! Will sync when online.')
         navigate('/my-complaints')
+        return
       }
+
+      const response = await complaintsAPI.create(payload)
+      console.log('✅ Complaint submitted successfully:', response)
+      
+      toast.success('🎉 Complaint submitted successfully!')
+      
+      // ✅ Refresh dashboard data
+      const { fetchMyComplaints, fetchDashboard } = await import('../../store/slices/dashboardSlice')
+      dispatch(fetchMyComplaints({ page: 0, size: 50 }))
+      dispatch(fetchDashboard())
+      
+      navigate('/my-complaints')
+      
     } catch (err) {
-      toast.error(err?.message || 'Submission failed. Try again.')
+      console.error('❌ Submit error:', err)
+      console.error('❌ Error response:', err.response?.data)
+      console.error('❌ Error status:', err.response?.status)
+      
+      if (err.response?.status === 400) {
+        toast.error('Invalid complaint data. Please check all fields.')
+      } else if (err.response?.status === 401) {
+        toast.error('Session expired. Please login again.')
+      } else if (err.response?.status === 403) {
+        toast.error('You do not have permission to submit complaints.')
+      } else {
+        toast.error(err?.message || 'Submission failed. Try again.')
+      }
     } finally {
       setSubmitting(false)
     }
@@ -360,7 +396,6 @@ export default function SubmitComplaint() {
                         </div>
                       </div>
                     ) : (
-                      /* Image Preview */
                       <div className="relative rounded-2xl overflow-hidden bg-gray-100 dark:bg-gray-800">
                         <img src={image.url} alt="Uploaded" className="w-full h-64 object-cover" />
                         <button onClick={removeImage}
@@ -374,7 +409,6 @@ export default function SubmitComplaint() {
                       </div>
                     )}
 
-                    {/* AI Info Banner */}
                     <div className="mt-4 flex items-start gap-3 p-4 bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-900/20 dark:to-indigo-900/20 rounded-xl border border-blue-200 dark:border-blue-800">
                       <HiSparkles size={18} className="text-blue-600 flex-shrink-0 mt-0.5" />
                       <div>
@@ -439,7 +473,7 @@ export default function SubmitComplaint() {
                     {/* Loading State */}
                     {aiLoading && (
                       <div className="space-y-4">
-                        {['Detecting issue type...', 'Predicting priority level...', 'Generating title...'].map((text, i) => (
+                        {['Sending image to AI...', 'Detecting issue type...', 'Predicting priority...'].map((text, i) => (
                           <motion.div key={text}
                             initial={{ opacity: 0, x: -10 }}
                             animate={{ opacity: 1, x: 0 }}
@@ -569,22 +603,6 @@ export default function SubmitComplaint() {
                           </div>
                         </div>
 
-                        {/* Duplicate Warning */}
-                        {aiResult.isDuplicate && (
-                          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}
-                            className="flex items-start gap-2 p-3 bg-yellow-50 dark:bg-yellow-900/20 rounded-xl border border-yellow-200 dark:border-yellow-800">
-                            <HiExclamationTriangle size={18} className="text-yellow-600 flex-shrink-0 mt-0.5" />
-                            <div>
-                              <p className="text-sm font-semibold text-yellow-700 dark:text-yellow-400">
-                                Similar complaint detected
-                              </p>
-                              <p className="text-xs text-yellow-600 dark:text-yellow-500 mt-0.5">
-                                A similar issue was already reported. Your report still helps track severity.
-                              </p>
-                            </div>
-                          </motion.div>
-                        )}
-
                         <p className="text-xs text-center text-gray-400 pt-1">
                           ✨ AI has auto-filled your complaint details. Review & edit in the next step.
                         </p>
@@ -594,7 +612,7 @@ export default function SubmitComplaint() {
                 </motion.div>
               )}
 
-              {/* STEP 2 — Details (edit AI-filled data + description) */}
+              {/* STEP 2 — Details */}
               {step === 2 && (
                 <motion.div key="step2"
                   initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }}
@@ -613,7 +631,7 @@ export default function SubmitComplaint() {
                       </div>
                     </div>
 
-                    {/* AI Category — Read only display */}
+                    {/* AI Category */}
                     <div className="flex items-center gap-3 p-4 bg-blue-50 dark:bg-blue-900/20 rounded-xl border border-blue-200 dark:border-blue-800">
                       <span className="text-2xl">{form.categoryIcon || '📋'}</span>
                       <div>
@@ -625,7 +643,7 @@ export default function SubmitComplaint() {
                       </div>
                     </div>
 
-                    {/* Title — Editable */}
+                    {/* Title */}
                     <div>
                       <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-1.5">
                         Title
@@ -642,7 +660,7 @@ export default function SubmitComplaint() {
                       <p className="text-xs text-gray-400 mt-1 text-right">{form.title.length}/120</p>
                     </div>
 
-                    {/* Priority — Editable */}
+                    {/* Priority */}
                     <div>
                       <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">
                         Priority

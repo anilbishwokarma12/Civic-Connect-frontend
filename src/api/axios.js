@@ -1,33 +1,40 @@
-// Dummy axios — just a passthrough since all APIs are local now
-// Kept for compatibility if you add a real backend later
+// src/api/axios.js
+import axios from 'axios'
 
-// Dummy axios — just a passthrough since all APIs are local now
-// Kept for compatibility if you add a real backend later
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080/api'
 
-const api = {
-  get: async (url, config = {}) => {
-    console.log('[API Mock] GET', url)
-    return { data: [] }
+const api = axios.create({
+  baseURL: API_BASE_URL,
+  headers: {
+    'Content-Type': 'application/json',
   },
-  post: async (url, data, config = {}) => {
-    console.log('[API Mock] POST', url)
-    return { data: {} }
+})
+
+// ✅ Request interceptor - add token
+api.interceptors.request.use(
+  (config) => {
+    const token = localStorage.getItem('civic_token')
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`
+    }
+    return config
   },
-  put: async (url, data, config = {}) => {
-    console.log('[API Mock] PUT', url)
-    return { data: {} }
-  },
-  delete: async (url, config = {}) => {
-    console.log('[API Mock] DELETE', url)
-    return { data: {} }
+  (error) => Promise.reject(error)
+)
+
+// ✅ Response interceptor - handle errors
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 401) {
+      localStorage.removeItem('civic_token')
+      localStorage.removeItem('civic_user')
+      if (window.location.pathname !== '/login') {
+        window.location.href = '/login'
+      }
+    }
+    return Promise.reject(error)
   }
-}
-
-// api/axios.js or a new mockData.js
-const mockWorkers = [
-  { _id: 'w1', name: 'Ramesh Kumar', status: 'available', phone: '9876543210', skills: ['electrical'] },
-  { _id: 'w2', name: 'Suresh Yadav', status: 'busy', phone: '9876543211', skills: ['plumbing'] },
-  // ...
-]
+)
 
 export default api

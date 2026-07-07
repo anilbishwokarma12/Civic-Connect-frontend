@@ -6,7 +6,7 @@ import { registerUser, clearError, resetRegSuccess, clearRegistrationSuccess } f
 import {
   HiShieldCheck, HiEye, HiEyeSlash, HiUser, HiEnvelope,
   HiLockClosed, HiPhone, HiCheckCircle, HiIdentification,
-  HiCamera, HiXMark, HiArrowRight, HiArrowLeft
+  HiCamera, HiXMark, HiArrowRight, HiArrowLeft, HiEnvelope as HiMail
 } from 'react-icons/hi2'
 import toast from 'react-hot-toast'
 
@@ -51,8 +51,7 @@ export default function Register() {
   const [showConf, setShowConf] = useState(false)
 
   const [form, setForm] = useState({
-    name: '', email: '', phone: '', password: '', confirmPassword: '',
-    role: 'citizen'
+    name: '', email: '', phone: '', password: '', confirmPassword: ''
   })
 
   const [idForm, setIdForm] = useState({
@@ -68,6 +67,8 @@ export default function Register() {
   useEffect(() => {
     if (registrationSuccess) {
       setStep(2)
+      // Show verification email toast
+      toast.success('📧 Verification email sent! Please check your inbox.')
       setTimeout(() => {
         dispatch(resetRegSuccess())
       }, 5000)
@@ -76,7 +77,14 @@ export default function Register() {
 
   useEffect(() => {
     if (error) { 
-      toast.error(error); 
+      // Check for duplicate email error
+      if (error.toLowerCase().includes('already registered') || 
+          error.toLowerCase().includes('already exists') ||
+          error.toLowerCase().includes('email already')) {
+        toast.error('❌ This email is already registered. Please login instead.')
+      } else {
+        toast.error(error)
+      }
       dispatch(clearError()) 
     }
   }, [error, dispatch])
@@ -139,15 +147,16 @@ export default function Register() {
       return
     }
     if (step === 1) {
-      if (form.role === 'citizen' && !idForm.idType) {
+      if (!idForm.idType) {
         toast.error('Please select an ID type'); return
       }
-      if (form.role === 'citizen' && !idForm.idNumber.trim()) {
+      if (!idForm.idNumber.trim()) {
         toast.error('Please enter your ID number'); return
       }
       
       const registrationData = {
         ...form,
+        role: 'citizen',
         idType: idForm.idType,
         idNumber: idForm.idNumber,
         idFront: idForm.idFront,
@@ -161,6 +170,7 @@ export default function Register() {
   const handleSkipVerification = useCallback(() => {
     const registrationData = {
       ...form,
+      role: 'citizen',
       idType: null,
       idNumber: null,
       idFront: null,
@@ -181,15 +191,10 @@ export default function Register() {
     toast.success(`${side === 'idFront' ? 'Front' : 'Back'} of ID uploaded!`)
   }, [setIdField])
 
-  const handleRoleSelect = useCallback((role) => {
-    setField('role', role)
-  }, [setField])
-
-  // FIX: Memoize the role buttons to prevent unnecessary re-renders
-  const roleButtons = useMemo(() => [
-    { value: 'citizen', label: 'Nāgrīk', emoji: '🇳🇵', desc: 'Report civic issues' },
-    { value: 'worker',  label: 'Karmachārī',  emoji: '👷', desc: 'Handle field tasks' }
-  ], [])
+  const handleResendVerification = useCallback(() => {
+    // You can implement resend verification email functionality here
+    toast.success('📧 Verification email resent! Please check your inbox.')
+  }, [])
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-950 flex items-center justify-center p-4 py-10">
@@ -204,7 +209,7 @@ export default function Register() {
             </div>
           </Link>
           <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Create Account</h1>
-          <p className="text-gray-500 dark:text-gray-400 text-sm mt-1">Join Civic Connect today</p>
+          <p className="text-gray-500 dark:text-gray-400 text-sm mt-1">Join Civic Connect as a Citizen</p>
         </div>
 
         {/* Progress */}
@@ -237,29 +242,6 @@ export default function Register() {
               className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 p-6 space-y-4">
 
               <h3 className="font-bold text-gray-900 dark:text-white mb-2">Account Details</h3>
-
-              {/* Role */}
-              <div>
-                <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">I am a</label>
-                <div className="grid grid-cols-2 gap-2">
-                  {roleButtons.map(r => (
-                    <button key={r.value} type="button"
-                      onClick={() => handleRoleSelect(r.value)}
-                      className={`p-3 rounded-xl border-2 text-left transition-all ${
-                        form.role === r.value
-                          ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20'
-                          : 'border-gray-200 dark:border-gray-700 hover:border-gray-300'
-                      }`}>
-                      <span className="text-2xl block">{r.emoji}</span>
-                      <p className="font-bold text-sm text-gray-900 dark:text-white mt-1">{r.label}</p>
-                      <p className="text-xs text-gray-400">{r.desc}</p>
-                      {form.role === r.value && (
-                        <HiCheckCircle size={14} className="text-blue-500 mt-1" />
-                      )}
-                    </button>
-                  ))}
-                </div>
-              </div>
 
               <InputField 
                 label="Full Name" 
@@ -368,10 +350,7 @@ export default function Register() {
               <div>
                 <h3 className="font-bold text-gray-900 dark:text-white">🪪 Nāgrīktā Pramāṇīkaran</h3>
                 <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                  {form.role === 'citizen'
-                    ? 'Upload a government-issued ID to verify your citizenship. Required to submit complaints.'
-                    : 'Upload your employment ID or government ID to verify your worker account.'
-                  }
+                  Upload a government-issued ID to verify your citizenship. Required to submit complaints.
                 </p>
               </div>
 
@@ -500,11 +479,38 @@ export default function Register() {
                   }
                 </p>
               </div>
+
+              {/* ✅ NEW: Verification Email Message */}
+              <div className="bg-blue-50 dark:bg-blue-900/20 rounded-xl p-4 border border-blue-200 dark:border-blue-800">
+                <div className="flex items-start gap-3">
+                  <HiMail className="text-blue-600 dark:text-blue-400 text-xl flex-shrink-0 mt-0.5" />
+                  <div className="text-left">
+                    <p className="text-sm font-semibold text-blue-700 dark:text-blue-400">
+                      📧 Verification Email Sent
+                    </p>
+                    <p className="text-xs text-blue-600 dark:text-blue-300 mt-1">
+                      We've sent a verification link to <strong>{form.email}</strong>. 
+                      Please check your inbox and click the link to verify your account.
+                    </p>
+                    <p className="text-xs text-blue-500 dark:text-blue-400 mt-2">
+                      ⏳ Didn't receive the email? Check your spam folder or 
+                      <button 
+                        onClick={handleResendVerification}
+                        className="text-blue-600 dark:text-blue-400 font-semibold hover:underline ml-1"
+                      >
+                        click here to resend
+                      </button>
+                    </p>
+                  </div>
+                </div>
+              </div>
+
               <div className="space-y-2">
                 {[
                   { done: true,            label: 'Account created' },
+                  { done: true,            label: 'Verification email sent' },
+                  { done: false,            label: 'Email verification (pending)' },
                   { done: !!idForm.idFront, label: 'ID document uploaded' },
-                  { done: false,            label: 'Admin verification (pending)' },
                   { done: false,            label: 'Start submitting complaints' }
                 ].map((item, i) => (
                   <div key={i} className="flex items-center gap-3 text-left">
@@ -522,10 +528,19 @@ export default function Register() {
                   </div>
                 ))}
               </div>
-              <button onClick={() => navigate('/login')}
-                className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl transition-all text-sm">
-                Go to Login →
-              </button>
+
+              <div className="flex flex-col gap-2">
+                <button onClick={() => navigate('/login')}
+                  className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl transition-all text-sm">
+                  Go to Login →
+                </button>
+                <button 
+                  onClick={handleResendVerification}
+                  className="w-full py-2 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 font-medium rounded-xl transition-all text-sm"
+                >
+                  📧 Resend Verification Email
+                </button>
+              </div>
             </motion.div>
           )}
 

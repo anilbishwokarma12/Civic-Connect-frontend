@@ -35,23 +35,56 @@ export default function Profile() {
       await authAPI.updateProfile(profileForm)
       dispatch(updateUser(profileForm))
       toast.success('Profile updated!')
-    } catch { toast.error('Failed to update profile') }
+    } catch (error) {
+      toast.error(error?.message || 'Failed to update profile')
+    }
     finally { setLoading(false) }
   }
 
   const handlePasswordChange = async () => {
+    // ✅ Frontend validations with toast popups
+    if (!passwordForm.currentPassword) {
+      toast.error('❌ Please enter your current password')
+      return
+    }
+    if (!passwordForm.newPassword) {
+      toast.error('❌ Please enter a new password')
+      return
+    }
+    if (!passwordForm.confirmPassword) {
+      toast.error('❌ Please confirm your new password')
+      return
+    }
     if (passwordForm.newPassword !== passwordForm.confirmPassword) {
-      toast.error('Passwords do not match'); return
+      toast.error('❌ Passwords do not match')
+      return
     }
     if (passwordForm.newPassword.length < 8) {
-      toast.error('Password must be at least 8 characters'); return
+      toast.error('❌ Password must be at least 8 characters')
+      return
     }
+    
     setLoading(true)
     try {
       await authAPI.changePassword(passwordForm)
       setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' })
-      toast.success('Password changed successfully!')
-    } catch { toast.error('Failed to change password') }
+      toast.success('✅ Password changed successfully!')
+    } catch (error) {
+      // ✅ Detailed error handling with specific messages
+      const errorMessage = error?.message || ''
+      
+      if (errorMessage.toLowerCase().includes('current password') || 
+          errorMessage.toLowerCase().includes('old password') ||
+          errorMessage.toLowerCase().includes('invalid password')) {
+        toast.error('❌ Current password is incorrect. Please try again.')
+      } else if (errorMessage.toLowerCase().includes('same')) {
+        toast.error('❌ New password must be different from current password')
+      } else if (errorMessage.toLowerCase().includes('confirm')) {
+        toast.error('❌ Password confirmation does not match')
+      } else {
+        toast.error(errorMessage || '❌ Failed to change password. Please try again.')
+      }
+    }
     finally { setLoading(false) }
   }
 

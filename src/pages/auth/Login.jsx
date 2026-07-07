@@ -1,16 +1,11 @@
+// src/pages/auth/Login.jsx
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useDispatch, useSelector } from 'react-redux'
 import { loginUser, clearError } from '../../store/slices/authSlice'
 import { motion } from 'framer-motion'
-import { HiShieldCheck, HiArrowRight, HiEye, HiEyeSlash } from 'react-icons/hi2'
+import { HiShieldCheck, HiEye, HiEyeSlash } from 'react-icons/hi2'
 import toast from 'react-hot-toast'
-
-const DEMOS = [
-  { role: 'Citizen',  email: 'citizen@demo.com', emoji: '👤', border: 'border-blue-400',   bg: 'bg-blue-50 dark:bg-blue-900/20'     },
-  { role: 'Admin',    email: 'admin@demo.com',   emoji: '🛡️', border: 'border-purple-400', bg: 'bg-purple-50 dark:bg-purple-900/20' },
-  { role: 'Worker',   email: 'worker@demo.com',  emoji: '👷', border: 'border-orange-400', bg: 'bg-orange-50 dark:bg-orange-900/20' }
-]
 
 export default function Login() {
   const dispatch = useDispatch()
@@ -20,33 +15,101 @@ export default function Login() {
   const [email, setEmail]       = useState('')
   const [password, setPassword] = useState('')
   const [show, setShow]         = useState(false)
-  const [active, setActive]     = useState(null)
 
+  // ✅ Redirect after login
   useEffect(() => {
-    if (!isAuthenticated || !user) return
-    if (user.role === 'admin')  { navigate('/admin',     { replace: true }); return }
-    if (user.role === 'worker') { navigate('/worker',    { replace: true }); return }
-    navigate('/dashboard', { replace: true })
-  }, [isAuthenticated, user])
+    console.log('🔍 Auth state:', { isAuthenticated, user })
+    
+    if (!isAuthenticated || !user) {
+      console.log('⏳ Not authenticated yet, waiting...')
+      return
+    }
+    
+    console.log('✅ Authenticated! User data:', user)
+    
+    // ✅ Get role from user
+    const role = user.role || user.roles?.[0] || ''
+    const roleLower = role.toString().toLowerCase()
+    
+    console.log('👤 User role:', role)
+    console.log('👤 Role lowercase:', roleLower)
+    
+    // ✅ Redirect based on role
+    if (roleLower === 'admin') { 
+      console.log('👉 Redirecting to /admin')
+      navigate('/admin', { replace: true })
+    } else if (roleLower === 'worker') { 
+      console.log('👉 Redirecting to /worker')
+      navigate('/worker', { replace: true })
+    } else if (roleLower === 'citizen') { 
+      console.log('👉 Redirecting to /dashboard')
+      navigate('/dashboard', { replace: true })
+    } else {
+      console.log('⚠️ Unknown role, redirecting to /dashboard')
+      navigate('/dashboard', { replace: true })
+    }
+  }, [isAuthenticated, user, navigate])
 
+  // ✅ Enhanced error handling with specific error messages
   useEffect(() => {
     if (error) {
-      toast.error(error)
+      // ✅ Check for different error types and show appropriate messages
+      const errorLower = error.toLowerCase()
+      
+      if (errorLower.includes('password') || 
+          errorLower.includes('credentials') ||
+          errorLower.includes('bad credentials') ||
+          errorLower.includes('invalid password')) {
+        toast.error('❌ Incorrect password. Please try again.')
+      } else if (errorLower.includes('email') || 
+                 errorLower.includes('not found') ||
+                 errorLower.includes('no user')) {
+        toast.error('❌ Email not found. Please check your email address.')
+      } else if (errorLower.includes('verified') || 
+                 errorLower.includes('verify')) {
+        toast.error('❌ Please verify your email before logging in.')
+      } else if (errorLower.includes('locked') || 
+                 errorLower.includes('disabled')) {
+        toast.error('❌ Your account is locked. Please contact support.')
+      } else {
+        toast.error(error || '❌ Login failed. Please try again.')
+      }
+      
       dispatch(clearError())
-      setActive(null)
     }
-  }, [error])
+  }, [error, dispatch])
 
-  const doQuick = (acc) => {
-    setActive(acc.role)
-    dispatch(loginUser({ email: acc.email, password: 'demo123' }))
+  const handleSubmit = (e) => {
+    e.preventDefault()
+    
+    // ✅ Frontend validations with toast popups
+    if (!email) {
+      toast.error('❌ Please enter your email address')
+      return
+    }
+    if (!password) {
+      toast.error('❌ Please enter your password')
+      return
+    }
+    if (password.length < 6) {
+      toast.error('❌ Password must be at least 6 characters')
+      return
+    }
+    
+    toast.loading('Signing in...', { id: 'login-loading' })
+    dispatch(loginUser({ email, password }))
   }
 
-  const doManual = (e) => {
-    e.preventDefault()
-    if (!email || !password) { toast.error('Fill in email and password'); return }
-    setActive('manual')
-    dispatch(loginUser({ email, password }))
+  // ✅ Show loading while redirecting
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gray-50 dark:bg-gray-950 flex items-center justify-center">
+        <div className="text-center">
+          <div className="w-12 h-12 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto"></div>
+          <p className="mt-4 text-gray-600 dark:text-gray-400">Signing in...</p>
+        </div>
+      </div>
+    )
   }
 
   return (
@@ -63,72 +126,72 @@ export default function Login() {
           <p className="text-gray-500 dark:text-gray-400 text-sm mt-1">AI-Powered Civic Management</p>
         </div>
 
-        {/* One-click demo */}
+        {/* Login Form */}
         <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 p-5">
-          <div className="flex items-center gap-2 mb-4">
-            <span className="font-bold text-gray-800 dark:text-white text-sm">⚡ One-Click Demo</span>
-            <span className="ml-auto text-xs bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400 px-2 py-0.5 rounded-full">No backend</span>
-          </div>
-
-          <div className="grid grid-cols-3 gap-2">
-            {DEMOS.map(acc => (
-              <button key={acc.role} onClick={() => doQuick(acc)} disabled={loading}
-                className={`flex flex-col items-center gap-2 p-3 rounded-xl border-2 transition-all disabled:opacity-60 hover:shadow-md ${acc.border} ${acc.bg}`}>
-                <span className="text-2xl">
-                  {active === acc.role && loading
-                    ? <span className="block w-6 h-6 border-2 border-gray-300 border-t-blue-600 rounded-full animate-spin" />
-                    : acc.emoji
-                  }
-                </span>
-                <span className="text-xs font-bold text-gray-800 dark:text-white">{acc.role}</span>
-                <span className="text-xs text-gray-400 font-mono leading-tight text-center">{acc.email}</span>
-              </button>
-            ))}
-          </div>
-
-          <p className="text-center text-xs text-gray-400 mt-3">
-            Password for all: <code className="bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded font-bold text-gray-700 dark:text-gray-300">demo123</code>
-          </p>
-        </div>
-
-        {/* Divider */}
-        <div className="flex items-center gap-3">
-          <div className="flex-1 h-px bg-gray-200 dark:bg-gray-800" />
-          <span className="text-xs text-gray-400">or sign in manually</span>
-          <div className="flex-1 h-px bg-gray-200 dark:bg-gray-800" />
-        </div>
-
-        {/* Manual form */}
-        <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 p-5">
-          <form onSubmit={doManual} className="space-y-3">
-            <input
-              type="email" value={email} onChange={e => setEmail(e.target.value)}
-              placeholder="Email (e.g. admin@demo.com)"
-              className="w-full px-4 py-3 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm transition-all"
-            />
-            <div className="relative">
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
+                Email Address
+              </label>
               <input
-                type={show ? 'text' : 'password'} value={password} onChange={e => setPassword(e.target.value)}
-                placeholder="Password (demo123)"
-                className="w-full px-4 py-3 pr-11 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm transition-all"
+                type="email" 
+                value={email} 
+                onChange={e => setEmail(e.target.value)}
+                placeholder="Enter your email"
+                className="w-full px-4 py-3 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm transition-all"
               />
-              <button type="button" onClick={() => setShow(!show)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600">
-                {show ? <HiEyeSlash size={18} /> : <HiEye size={18} />}
-              </button>
             </div>
-            <button type="submit" disabled={loading}
-              className="w-full py-3 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-semibold rounded-xl text-sm transition-all flex items-center justify-center gap-2">
-              {active === 'manual' && loading
-                ? <><span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />Signing in...</>
-                : 'Sign In'
-              }
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
+                Password
+              </label>
+              <div className="relative">
+                <input
+                  type={show ? 'text' : 'password'} 
+                  value={password} 
+                  onChange={e => setPassword(e.target.value)}
+                  placeholder="Enter your password"
+                  className="w-full px-4 py-3 pr-11 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm transition-all"
+                />
+                <button 
+                  type="button" 
+                  onClick={() => setShow(!show)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
+                >
+                  {show ? <HiEyeSlash size={18} /> : <HiEye size={18} />}
+                </button>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between">
+              <Link 
+                to="/forgot-password" 
+                className="text-sm text-blue-600 hover:underline dark:text-blue-400"
+              >
+                Forgot password?
+              </Link>
+            </div>
+
+            <button 
+              type="submit" 
+              disabled={loading}
+              className="w-full py-3 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-semibold rounded-xl text-sm transition-all flex items-center justify-center gap-2"
+            >
+              {loading ? (
+                <>
+                  <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  Signing in...
+                </>
+              ) : (
+                'Sign In'
+              )}
             </button>
           </form>
         </div>
 
         <p className="text-center text-sm text-gray-500 dark:text-gray-400">
-          No account? <Link to="/register" className="text-blue-600 hover:underline font-medium">Register</Link>
+          Don't have an account? <Link to="/register" className="text-blue-600 hover:underline font-medium">Register</Link>
         </p>
 
       </motion.div>
